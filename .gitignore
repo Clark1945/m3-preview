@@ -1,0 +1,9 @@
+target/
+.env
+# 目錄原始資料與報告不進版控
+data/
+reports/
+*.pdf
+.claude/settings.local.json
+.idea/
+*.iml

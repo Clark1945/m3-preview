@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "m3-web",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "mvn", "-q", "-B", "spring-boot:run"],
+      "port": 8088
+    }
+  ]
+}

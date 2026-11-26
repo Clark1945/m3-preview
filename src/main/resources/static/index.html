@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M3 試聽</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>M3 試聽</h1>
+  <select id="season" aria-label="季度"></select>
+  <input id="search" type="search" placeholder="搜尋社團名、攤位號" aria-label="搜尋">
+  <select id="genre" aria-label="類型"></select>
+  <label><input id="playableOnly" type="checkbox" checked> 只看可連播</label>
+  <label><input id="showAdult" type="checkbox"> 顯示成人向</label>
+  <a href="review.html">審核影片</a>
+</header>
+<p id="status" role="status">讀取中…</p>
+
+<main>
+  <section id="side">
+    <div id="playerBox"><div id="player"></div></div>
+    <p id="now">按「連續播放」或點任一社團的 ▶</p>
+    <div class="controls">
+      <button id="playAll" disabled>連續播放</button>
+      <button id="prev" disabled>上一首</button>
+      <button id="next" disabled>下一首</button>
+      <label><input id="shuffle" type="checkbox"> 隨機</label>
+    </div>
+    <div id="scBox" hidden>
+      <p class="note">SoundCloud(單獨播放,不列入連播)</p>
+      <iframe id="sc" title="SoundCloud 播放器" allow="autoplay"></iframe>
+    </div>
+    <p class="note"><a id="catalog" target="_blank" rel="noopener">開啟官方目錄</a></p>
+  </section>
+  <ul id="list"></ul>
+</main>
+
+<script src="app.js"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

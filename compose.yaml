@@ -1,0 +1,19 @@
+name: m3-collector
+services:
+  db:
+    image: postgres:17
+    container_name: m3-collector-db
+    environment:
+      POSTGRES_DB: m3
+      POSTGRES_USER: m3
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5442:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U m3 -d m3"]
+      interval: 3s
+      retries: 20
+volumes:
+  pgdata:

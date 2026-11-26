@@ -1,0 +1,54 @@
+# m3-collector
+
+M3 各季社團的試聽整合(目前為自用版)。
+
+## 啟動網頁
+
+```
+docker compose up -d --wait
+mvn spring-boot:run
+```
+
+開 <http://127.0.0.1:8088>。只聽本機。
+
+<http://127.0.0.1:8088/review.html> 可以審核訊號不足的影片;收錄後出現在試聽頁。
+審核結果存在 `video_review`,重新掃描不會洗掉。
+
+## 匯入資料
+
+需要 JDK 21、Maven、Docker。
+
+1. 複製 `.env.example` 為 `.env`,填入資料庫密碼。
+2. `docker compose up -d --wait`
+3. 把各季的 `circles.json` 存成 `data/{season}.json`(2022f ~ 2026f)。
+   來源:`https://assets.catalog.m3net.jp/{season}/public/circles.json`
+4. `mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.import=true --spring.main.web-application-type=none"`
+
+重跑會整季覆蓋。資料庫只聽 `127.0.0.1:5442`。
+
+## 新曲判定抽樣
+
+`.env` 加上 `YOUTUBE_API_KEY`,然後:
+
+```
+mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.discover=true --spring.main.web-application-type=none"
+```
+
+整季掃描加上 `--m3.full=true`(2026 秋約 3,000 配額單位;中斷後重跑會接著做,7 天內掃過的跳過)。
+網頁只對「沒有登錄 YouTube 試聽」的社團使用自動找到的影片,每社團最多 3 支。
+
+抽樣結果寫到 `reports/discovery-2026f.md`,候選影片存 `video_candidate` 表(最多保存 30 天)。
+用 `--m3.season=2026s` 換季度。目前只設定了 2026 春、秋的展會日期(`SeasonInfo`)。
+
+## YouTube 訂閱數
+
+```
+mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.stats=true --spring.main.web-application-type=none"
+```
+
+預設抓 2026 春、秋的頻道,每頻道 1 配額單位。數值最多保存 30 天。
+
+## 注意
+
+M3 目錄使用手冊要求勿轉載、再散布或公表目錄內容,也勿以機械方式造成高負載。
+`data/` 不進版控;抓取請保持低頻率。
