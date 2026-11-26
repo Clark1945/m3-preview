@@ -96,13 +96,15 @@ public class DiscoveryRunner implements ApplicationRunner {
         log.info("完成。API 呼叫 {} 次,報告: {}", youtube.calls(), report.toAbsolutePath());
     }
 
-    /** 掃整季有頻道連結的社團。每個社團掃完就存;7 天內掃過的跳過,所以中斷後可以直接重跑。 */
+    /** 掃整季有頻道連結(或能從單支影片連結反查到頻道)的社團。每個社團掃完就存;7 天內掃過的跳過,所以中斷後可以直接重跑。 */
     private void scanSeason(SeasonInfo season) {
         List<Target> targets = jdbc.query("""
                 SELECT c.circle_id, c.name, c.area, c.number FROM music_circle c
                  WHERE c.season = ?
-                   AND EXISTS (SELECT 1 FROM circle_link l WHERE l.season = c.season AND l.circle_id = c.circle_id
-                                  AND l.platform = 'youtube' AND l.kind = 'channel')
+                   AND EXISTS (SELECT 1 FROM circle_link l
+                                 LEFT JOIN video_info i ON i.video_id = l.external_id AND l.kind = 'video'
+                                WHERE l.season = c.season AND l.circle_id = c.circle_id AND l.platform = 'youtube'
+                                  AND (l.kind = 'channel' OR i.channel_id IS NOT NULL))
                    AND NOT EXISTS (SELECT 1 FROM discovery_scan s WHERE s.season = c.season
                                   AND s.circle_id = c.circle_id AND s.scanned_at > now() - interval '7 days')
                  ORDER BY c.circle_id""",
@@ -157,6 +159,15 @@ public class DiscoveryRunner implements ApplicationRunner {
                 SELECT DISTINCT external_id FROM circle_link
                  WHERE season = ? AND circle_id = ? AND platform = 'youtube' AND kind = 'channel'""",
                 String.class, season.season(), target.id());
+        if (references.isEmpty()) {
+            // 只填了單支影片的社團:用那支影片反查頻道
+            references = jdbc.queryForList("""
+                    SELECT DISTINCT 'channel/' || i.channel_id FROM circle_link l
+                      JOIN video_info i ON i.video_id = l.external_id
+                     WHERE l.season = ? AND l.circle_id = ? AND l.platform = 'youtube' AND l.kind = 'video'
+                       AND i.channel_id IS NOT NULL""",
+                    String.class, season.season(), target.id());
+        }
 
         List<String> resolvedBy = new ArrayList<>();
         Map<String, YouTubeClient.Video> videos = new LinkedHashMap<>();

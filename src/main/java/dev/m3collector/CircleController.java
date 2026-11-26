@@ -1,9 +1,12 @@
 package dev.m3collector;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,10 +21,14 @@ public class CircleController {
 
     public record Link(String platform, String url) {}
 
-    /** auto 是自動找到的影片,只有社團沒登錄任何 YouTube 試聽時才會有。 */
+    /**
+     * youtube:社團登錄、而且可當本季試聽的影片;unchecked 表示其中有還沒查過上傳日期的。
+     * offSeason:目錄試聽欄位裡不屬於本季(或已下架)的影片,只提供連結。
+     * auto:自動找到的影片,只有 youtube 是空的時候才會用到。
+     */
     public record Circle(long id, String name, String phonetic, String genre, String space, boolean adult,
                          List<String> youtube, List<String> auto, List<String> soundcloud, List<String> nicovideo,
-                         List<Link> links, Long subscribers) {}
+                         List<Link> links, Long subscribers, boolean unchecked, List<String> offSeason) {}
 
     /**
      * 可播的自動搜尋影片:人工決定優先,沒審過的只收 AUTO。
@@ -34,37 +41,44 @@ public class CircleController {
 
     private final JdbcTemplate jdbc;
 
-    public CircleController(JdbcTemplate jdbc) {
+    private final RegisteredVideos registeredVideos;
+
+    public CircleController(JdbcTemplate jdbc, RegisteredVideos registeredVideos) {
         this.jdbc = jdbc;
+        this.registeredVideos = registeredVideos;
     }
 
     /** 新到舊;同年的秋 (f) 排在春 (s) 前面。 */
     @GetMapping
     public List<Season> seasons() {
+        Map<String, Set<Long>> found = new HashMap<>();
+        jdbc.query("SELECT DISTINCT v.season, v.circle_id FROM " + USABLE_FOUND
+                        + " AND EXISTS (SELECT 1 FROM music_circle m WHERE m.season = v.season"
+                        + " AND m.circle_id = v.circle_id)",
+                rs -> {
+                    found.computeIfAbsent(rs.getString("season"), k -> new HashSet<>()).add(rs.getLong("circle_id"));
+                });
         return jdbc.query("""
-                WITH found AS (SELECT DISTINCT season, circle_id FROM %s)
-                SELECT c.season, count(*) AS circles,
-                       count(*) FILTER (WHERE EXISTS (
-                           SELECT 1 FROM circle_embed e
-                            WHERE e.season = c.season AND e.circle_id = c.circle_id AND e.type = 'youtube')
-                         OR EXISTS (
-                           SELECT 1 FROM circle_link l
-                            WHERE l.season = c.season AND l.circle_id = c.circle_id
-                              AND l.platform = 'youtube' AND l.kind = 'video')
-                         OR EXISTS (
-                           SELECT 1 FROM found f
-                            WHERE f.season = c.season AND f.circle_id = c.circle_id)) AS playable,
-                       bool_or(c.adult) AS has_adult
-                  FROM music_circle c
-                 GROUP BY c.season
-                 ORDER BY left(c.season, 4) DESC, right(c.season, 1)""".formatted(USABLE_FOUND),
-                (rs, i) -> new Season(rs.getString("season"), rs.getInt("circles"),
-                        rs.getInt("playable"), rs.getBoolean("has_adult")));
+                SELECT season, count(*) AS circles, bool_or(adult) AS has_adult
+                  FROM music_circle
+                 GROUP BY season
+                 ORDER BY left(season, 4) DESC, right(season, 1)""",
+                (rs, i) -> {
+                    String season = rs.getString("season");
+                    Set<Long> playable = new HashSet<>(found.getOrDefault(season, Set.of()));
+                    registeredVideos.forSeason(season).forEach((id, entries) -> {
+                        if (entries.stream().anyMatch(RegisteredVideos.Entry::eligible)) {
+                            playable.add(id);
+                        }
+                    });
+                    return new Season(season, rs.getInt("circles"), playable.size(), rs.getBoolean("has_adult"));
+                });
     }
 
     @GetMapping("/{season}/circles")
     public List<Circle> circles(@PathVariable String season) {
         Map<Long, Circle> circles = new LinkedHashMap<>();
+        var registered = registeredVideos.forSeason(season);
         // 有多個頻道時取訂閱數最多的那個
         jdbc.query("""
                 SELECT c.circle_id, c.name, c.phonetic, c.genre, c.area, c.number, c.adult,
@@ -79,10 +93,18 @@ public class CircleController {
                     String area = rs.getString("area");
                     String number = rs.getString("number");
                     String space = area == null || number == null ? "" : area + "-" + number;
+                    var entries = registered.getOrDefault(id, List.of());
+                    List<String> youtube = entries.stream().filter(RegisteredVideos.Entry::eligible)
+                            .map(RegisteredVideos.Entry::videoId).distinct().toList();
+                    boolean unchecked = entries.stream().anyMatch(e -> e.eligible() && !e.checked());
+                    // 直接連結本來就在 links 裡,這裡只補目錄試聽欄位
+                    List<String> offSeason = entries.stream()
+                            .filter(e -> !e.eligible() && e.source().equals("embed"))
+                            .map(RegisteredVideos.Entry::videoId).distinct().toList();
                     circles.put(id, new Circle(id, rs.getString("name"), rs.getString("phonetic"),
                             rs.getString("genre"), space, rs.getBoolean("adult"),
-                            new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
-                            new ArrayList<>(), rs.getObject("subscribers", Long.class)));
+                            youtube, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
+                            new ArrayList<>(), rs.getObject("subscribers", Long.class), unchecked, offSeason));
                 }, season);
 
         jdbc.query("SELECT circle_id, type, embed_id FROM circle_embed WHERE season = ? ORDER BY circle_id, position",
@@ -93,7 +115,6 @@ public class CircleController {
                         return; // 非音樂類社團不在清單裡
                     }
                     switch (rs.getString("type")) {
-                        case "youtube" -> addYoutube(c, id);
                         case "soundcloud" -> {
                             if (id.matches("\\d+")) {
                                 c.soundcloud().add(id);
@@ -109,16 +130,13 @@ public class CircleController {
                 }, season);
 
         jdbc.query("""
-                SELECT circle_id, platform, kind, url, external_id FROM circle_link
+                SELECT circle_id, platform, url FROM circle_link
                  WHERE season = ? AND kind <> 'invalid' ORDER BY circle_id, field""",
                 rs -> {
                     Circle c = circles.get(rs.getLong("circle_id"));
                     String platform = rs.getString("platform");
                     if (c == null) {
                         return;
-                    }
-                    if (platform.equals("youtube") && rs.getString("kind").equals("video")) {
-                        addYoutube(c, rs.getString("external_id"));
                     }
                     String url = rs.getString("url");
                     if (!url.contains("://")) {
@@ -149,11 +167,5 @@ public class CircleController {
                 c.auto().addAll(AutoPick.pick(candidates));
             }
         });
-    }
-
-    private static void addYoutube(Circle c, String id) {
-        if (id != null && id.matches("[A-Za-z0-9_-]{11}") && !c.youtube().contains(id)) {
-            c.youtube().add(id);
-        }
     }
 }

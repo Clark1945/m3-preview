@@ -29,11 +29,14 @@ public class ReviewController {
 
     private final JdbcTemplate jdbc;
 
-    public ReviewController(JdbcTemplate jdbc) {
+    private final RegisteredVideos registeredVideos;
+
+    public ReviewController(JdbcTemplate jdbc, RegisteredVideos registeredVideos) {
         this.jdbc = jdbc;
+        this.registeredVideos = registeredVideos;
     }
 
-    /** 列出「沒有登錄試聽、也沒有自動收錄影片」的社團的待確認影片。 */
+    /** 列出「沒有可播的登錄試聽、也沒有自動收錄影片」的社團的待確認影片。 */
     @GetMapping
     public List<Circle> list(@PathVariable String season) {
         Map<Long, Circle> circles = new LinkedHashMap<>();
@@ -47,10 +50,6 @@ public class ReviewController {
                  WHERE v.season = ? AND v.tier = 'REVIEW' AND v.fetched_at > now() - interval '30 days'
                    AND NOT EXISTS (SELECT 1 FROM video_candidate a WHERE a.season = v.season
                                     AND a.circle_id = v.circle_id AND a.tier = 'AUTO')
-                   AND NOT EXISTS (SELECT 1 FROM circle_embed e WHERE e.season = v.season
-                                    AND e.circle_id = v.circle_id AND e.type = 'youtube')
-                   AND NOT EXISTS (SELECT 1 FROM circle_link l WHERE l.season = v.season
-                                    AND l.circle_id = v.circle_id AND l.platform = 'youtube' AND l.kind = 'video')
                  ORDER BY c.area, c.number, c.circle_id, v.published_at DESC""",
                 rs -> {
                     long id = rs.getLong("circle_id");
@@ -67,6 +66,14 @@ public class ReviewController {
                             rs.getString("date"), List.of(rs.getString("signals").split(",")),
                             rs.getString("decision")));
                 }, season);
+        // 只有查過、確定能播的季度才需要排除;沒有候選時不必查
+        if (!circles.isEmpty()) {
+            registeredVideos.forSeason(season).forEach((id, entries) -> {
+                if (entries.stream().anyMatch(RegisteredVideos.Entry::eligible)) {
+                    circles.remove(id);
+                }
+            });
+        }
         return List.copyOf(circles.values());
     }
 

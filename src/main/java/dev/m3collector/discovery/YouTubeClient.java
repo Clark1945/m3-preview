@@ -5,7 +5,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -46,6 +48,19 @@ public class YouTubeClient {
     /** 翻到頁數上限還沒翻到期間開頭的次數,這些頻道可能漏抓。 */
     public int truncated() {
         return truncated;
+    }
+
+    public record VideoInfo(String channelId, Instant publishedAt) {}
+
+    /** 一次最多 50 支。回傳裡沒有的 ID 代表已刪除或設為私人。 */
+    public Map<String, VideoInfo> videos(List<String> ids) {
+        Map<String, VideoInfo> result = new HashMap<>();
+        for (JsonNode item : get("/videos?part=snippet&id={ids}", String.join(",", ids)).path("items")) {
+            JsonNode snippet = item.path("snippet");
+            result.put(item.path("id").asText(), new VideoInfo(snippet.path("channelId").asText(),
+                    Instant.parse(snippet.path("publishedAt").asText())));
+        }
+        return result;
     }
 
     /** reference 是 LinkClassifier 的 externalId:@handle、channel/UC…、user/名稱、c/名稱。 */

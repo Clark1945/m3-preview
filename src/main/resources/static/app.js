@@ -82,6 +82,11 @@ function row(circle) {
     const label = link.platform === 'other' ? new URL(link.url, location.href).hostname : link.platform;
     links.append(el('a', { href: link.url, textContent: label, target: '_blank', rel: 'noopener noreferrer' }));
   }
+  for (const id of circle.offSeason) {
+    links.append(el('a', {
+      href: `https://youtu.be/${id}`, textContent: '目錄試聽(非本季)', target: '_blank', rel: 'noopener noreferrer',
+    }));
+  }
   for (const id of circle.nicovideo) {
     links.append(el('a', {
       href: `https://www.nicovideo.jp/watch/${id}`, textContent: 'ニコニコ試聽', target: '_blank', rel: 'noopener noreferrer',
@@ -90,6 +95,7 @@ function row(circle) {
 
   const meta = [circle.space, GENRES[circle.genre] || circle.genre,
     videos(circle).length ? `${videos(circle).length} 支影片${circle.youtube.length ? '' : '(自動找到)'}` : '',
+    circle.unchecked ? '日期未查' : '',
     circle.subscribers == null ? '' : `YouTube 訂閱 ${circle.subscribers.toLocaleString()}`,
     circle.adult ? '成人向' : ''];
   const li = el('li', {}, act, el('div', { className: 'info' },

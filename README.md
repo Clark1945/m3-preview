@@ -16,6 +16,14 @@ mvn spring-boot:run
 
 只顯示、掃描音樂類社團(類型代碼 A00~A16,以及沒填類型的)。範圍定義在 `music_circle` 檢視。
 
+## 查證登錄影片日期
+
+社團登錄的影片可能是舊曲。上傳日期不在該季期間(展前 90 天到展後 7 天)的不會播;還沒查的先播並標「日期未查」。
+
+```
+mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.verify=true --spring.main.web-application-type=none"
+```
+
 ## 匯入資料
 
 需要 JDK 21、Maven、Docker。
@@ -40,7 +48,7 @@ mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.discover=true --spring.mai
 網頁只對「沒有登錄 YouTube 試聽」的社團使用自動找到的影片,每社團最多 3 支。
 
 抽樣結果寫到 `reports/discovery-2026f.md`,候選影片存 `video_candidate` 表(最多保存 30 天)。
-用 `--m3.season=2026s` 換季度。目前設定了 2025 春到 2026 秋的展會日期(`SeasonInfo`)。配額用完會中止,重置後重跑即可接續。
+用 `--m3.season=2026s` 換季度。九季的展會日期在 `SeasonInfo`。配額用完會中止,重置後重跑即可接續。
 
 ## YouTube 訂閱數
 
