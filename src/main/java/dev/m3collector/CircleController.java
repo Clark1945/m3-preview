@@ -55,7 +55,7 @@ public class CircleController {
                            SELECT 1 FROM found f
                             WHERE f.season = c.season AND f.circle_id = c.circle_id)) AS playable,
                        bool_or(c.adult) AS has_adult
-                  FROM circle c
+                  FROM music_circle c
                  GROUP BY c.season
                  ORDER BY left(c.season, 4) DESC, right(c.season, 1)""".formatted(USABLE_FOUND),
                 (rs, i) -> new Season(rs.getString("season"), rs.getInt("circles"),
@@ -73,7 +73,7 @@ public class CircleController {
                          WHERE l.season = c.season AND l.circle_id = c.circle_id
                            AND l.platform = 'youtube' AND l.kind = 'channel'
                            AND s.fetched_at > now() - interval '30 days') AS subscribers
-                  FROM circle c WHERE c.season = ? ORDER BY c.area, c.number, c.circle_id""",
+                  FROM music_circle c WHERE c.season = ? ORDER BY c.area, c.number, c.circle_id""",
                 rs -> {
                     long id = rs.getLong("circle_id");
                     String area = rs.getString("area");
@@ -89,6 +89,9 @@ public class CircleController {
                 rs -> {
                     Circle c = circles.get(rs.getLong("circle_id"));
                     String id = rs.getString("embed_id");
+                    if (c == null) {
+                        return; // 非音樂類社團不在清單裡
+                    }
                     switch (rs.getString("type")) {
                         case "youtube" -> addYoutube(c, id);
                         case "soundcloud" -> {
@@ -111,6 +114,9 @@ public class CircleController {
                 rs -> {
                     Circle c = circles.get(rs.getLong("circle_id"));
                     String platform = rs.getString("platform");
+                    if (c == null) {
+                        return;
+                    }
                     if (platform.equals("youtube") && rs.getString("kind").equals("video")) {
                         addYoutube(c, rs.getString("external_id"));
                     }

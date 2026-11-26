@@ -27,7 +27,7 @@ public class YouTubeClient {
     }
 
     /** 一頁 50 支。越舊的季度要翻越多頁;翻到期間之前就會停。 */
-    private static final int MAX_PAGES = 20;
+    private static final int MAX_PAGES = 40;
 
     private final RestClient http;
     private final String apiKey;

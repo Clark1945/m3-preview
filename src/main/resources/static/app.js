@@ -48,6 +48,7 @@ function filtered(playableOnly = $('playableOnly').checked) {
     ($('showAdult').checked || !c.adult)
     && (!playableOnly || videos(c).length)
     && (!genre || c.genre === genre)
+    && (!$('noYoutube').checked || !c.links.some(link => link.platform === 'youtube'))
     && matches(c, keyword));
 }
 
@@ -189,6 +190,17 @@ $('season').onchange = () => loadSeason().catch(showError);
 for (const id of ['search', 'genre', 'playableOnly', 'showAdult']) {
   $(id).addEventListener('input', () => render());
 }
+// 沒有 YouTube 連結的社團幾乎都不能連播,勾選時一併取消「只看可連播」,否則清單近乎空白
+$('noYoutube').addEventListener('input', () => {
+  if ($('noYoutube').checked) $('playableOnly').checked = false;
+  render();
+});
+$('playableOnly').addEventListener('input', () => {
+  if ($('playableOnly').checked && $('noYoutube').checked) {
+    $('noYoutube').checked = false;
+    render();
+  }
+});
 $('playAll').onclick = () => startQueue();
 $('prev').onclick = () => play(position - 1);
 $('next').onclick = () => play(position + 1);

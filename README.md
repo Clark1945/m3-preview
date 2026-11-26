@@ -14,6 +14,8 @@ mvn spring-boot:run
 <http://127.0.0.1:8088/review.html> 可以審核訊號不足的影片;收錄後出現在試聽頁。
 審核結果存在 `video_review`,重新掃描不會洗掉。
 
+只顯示、掃描音樂類社團(類型代碼 A00~A16,以及沒填類型的)。範圍定義在 `music_circle` 檢視。
+
 ## 匯入資料
 
 需要 JDK 21、Maven、Docker。
@@ -38,7 +40,7 @@ mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.discover=true --spring.mai
 網頁只對「沒有登錄 YouTube 試聽」的社團使用自動找到的影片,每社團最多 3 支。
 
 抽樣結果寫到 `reports/discovery-2026f.md`,候選影片存 `video_candidate` 表(最多保存 30 天)。
-用 `--m3.season=2026s` 換季度。目前只設定了 2026 春、秋的展會日期(`SeasonInfo`)。
+用 `--m3.season=2026s` 換季度。目前設定了 2025 春到 2026 秋的展會日期(`SeasonInfo`)。配額用完會中止,重置後重跑即可接續。
 
 ## YouTube 訂閱數
 
@@ -46,7 +48,7 @@ mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.discover=true --spring.mai
 mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.stats=true --spring.main.web-application-type=none"
 ```
 
-預設抓 2026 春、秋的頻道,每頻道 1 配額單位。數值最多保存 30 天。
+預設抓 2025 春到 2026 秋的頻道,每頻道 1 配額單位。數值最多保存 30 天。
 
 ## 注意
 

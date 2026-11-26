@@ -99,7 +99,7 @@ public class DiscoveryRunner implements ApplicationRunner {
     /** 掃整季有頻道連結的社團。每個社團掃完就存;7 天內掃過的跳過,所以中斷後可以直接重跑。 */
     private void scanSeason(SeasonInfo season) {
         List<Target> targets = jdbc.query("""
-                SELECT c.circle_id, c.name, c.area, c.number FROM circle c
+                SELECT c.circle_id, c.name, c.area, c.number FROM music_circle c
                  WHERE c.season = ?
                    AND EXISTS (SELECT 1 FROM circle_link l WHERE l.season = c.season AND l.circle_id = c.circle_id
                                   AND l.platform = 'youtube' AND l.kind = 'channel')
@@ -140,7 +140,7 @@ public class DiscoveryRunner implements ApplicationRunner {
                   + " AND e.circle_id = c.circle_id AND e.type = 'youtube')"
                 : "";
         return jdbc.query("""
-                SELECT c.circle_id, c.name, c.area, c.number FROM circle c
+                SELECT c.circle_id, c.name, c.area, c.number FROM music_circle c
                  WHERE c.season = ? AND NOT c.adult
                    AND EXISTS (SELECT 1 FROM circle_link l WHERE l.season = c.season AND l.circle_id = c.circle_id
                                   AND l.platform = 'youtube' AND l.kind = 'channel')"""

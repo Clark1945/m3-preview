@@ -42,7 +42,7 @@ public class ReviewController {
                        v.video_id, v.title, v.signals, r.decision,
                        to_char(v.published_at AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM-DD') AS date
                   FROM video_candidate v
-                  JOIN circle c USING (season, circle_id)
+                  JOIN music_circle c USING (season, circle_id)
                   LEFT JOIN video_review r USING (season, circle_id, video_id)
                  WHERE v.season = ? AND v.tier = 'REVIEW' AND v.fetched_at > now() - interval '30 days'
                    AND NOT EXISTS (SELECT 1 FROM video_candidate a WHERE a.season = v.season

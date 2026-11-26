@@ -23,7 +23,7 @@ public class StatsRunner implements ApplicationRunner {
     private final List<String> seasons;
 
     public StatsRunner(JdbcTemplate jdbc, YouTubeClient youtube,
-                       @Value("${m3.stats-seasons:2026s,2026f}") List<String> seasons) {
+                       @Value("${m3.stats-seasons:2025s,2025f,2026s,2026f}") List<String> seasons) {
         this.jdbc = jdbc;
         this.youtube = youtube;
         this.seasons = seasons;
@@ -37,6 +37,7 @@ public class StatsRunner implements ApplicationRunner {
                  WHERE l.season = ANY (string_to_array(?, ',')) AND l.platform = 'youtube' AND l.kind = 'channel'
                    AND NOT EXISTS (SELECT 1 FROM youtube_channel_stats s WHERE s.reference = l.external_id
                                     AND s.fetched_at > now() - interval '7 days')
+                   AND EXISTS (SELECT 1 FROM music_circle c WHERE c.season = l.season AND c.circle_id = l.circle_id)
                  ORDER BY 1""", String.class, String.join(",", seasons));
         log.info("待取得 {} 個頻道", references.size());
 
