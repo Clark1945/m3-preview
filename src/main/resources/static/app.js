@@ -27,9 +27,9 @@ let failures = 0;     // 連續播不出來的次數
 let nowText = () => '';  // 播放列文字;換語言時重算
 
 const ALL = 'all';
-const PAGE_SIZE = 60;  // 卡片分批畫,全部季度有好幾千張
-let shown = [];        // 目前篩選結果
-let drawn = 0;         // 已經畫出幾張
+const PAGE_SIZE = 24;  // 2、3、4 欄都排得滿
+let shown = [];        // 目前篩選結果(連播用整份,不只這一頁)
+let page = 1;
 
 // 本季影片:社團登錄的,或(沒登錄時)自動找到的
 const seasonVideos = c => c.youtube.length ? c.youtube : c.auto;
@@ -154,7 +154,7 @@ function showFullRanking() {
   $('playableOnly').checked = false;
   $('search').value = '';
   $('genre').value = '';
-  render();
+  filterChanged();
   $('browse').scrollIntoView();
 }
 
@@ -172,25 +172,57 @@ function render() {
       ? t('statusNoAdultFlag', { seasons: noAdultFlag.map(s => seasonLabel(s.season)).join(t('listSeparator')) })
       : '',
   ].filter(Boolean).join(t('separator'));
-  $('list').replaceChildren();
-  drawn = 0;
-  drawMore();
+  drawPage();
   $('playAll').disabled = !playerReady || !shown.some(c => videos(c).length);
 }
 
-function drawMore() {
-  if (drawn >= shown.length) return;
-  $('list').append(...shown.slice(drawn, drawn + PAGE_SIZE).map(card));
-  drawn += PAGE_SIZE;
+const pageCount = () => Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+
+function drawPage() {
+  page = Math.min(Math.max(page, 1), pageCount());
+  $('list').replaceChildren(...shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(card));
   highlight();
+  renderPager();
 }
 
-/** 清單尾端快進入畫面時畫下一批。 */
-new IntersectionObserver(entries => {
-  if (entries.some(entry => entry.isIntersecting)) {
-    drawMore();
-  }
-}, { rootMargin: '0px 0px 900px 0px' }).observe($('more'));
+function goToPage(target) {
+  page = target;
+  drawPage();
+  $('browse').scrollIntoView();
+}
+
+/** 第一頁、最後一頁、目前頁的前後兩頁;中間省略的用 … 表示。 */
+function pageNumbers(current, total) {
+  const wanted = [1, total, current - 2, current - 1, current, current + 1, current + 2]
+    .filter(n => n >= 1 && n <= total);
+  const numbers = [...new Set(wanted)].sort((a, b) => a - b);
+  return numbers.flatMap((n, i) => i && n - numbers[i - 1] > 1 ? [null, n] : [n]);
+}
+
+function renderPager() {
+  const total = pageCount();
+  $('pager').hidden = total <= 1;
+  const button = (label, target, props = {}) => el('button', {
+    type: 'button', textContent: label, onclick: () => goToPage(target), ...props,
+  });
+  const numbers = pageNumbers(page, total).map(n => {
+    if (n === null) return el('span', { textContent: '…' });
+    const item = button(String(n), n);
+    if (n === page) item.setAttribute('aria-current', 'page');
+    return item;
+  });
+  $('pager').replaceChildren(
+    button(t('prevPage'), page - 1, { disabled: page === 1 }),
+    ...numbers,
+    button(t('nextPage'), page + 1, { disabled: page === total }),
+  );
+}
+
+/** 篩選條件改變時回到第一頁。 */
+function filterChanged() {
+  page = 1;
+  render();
+}
 
 const thumbnail = videoId => el('img', {
   src: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`, alt: '', loading: 'lazy',
@@ -416,6 +448,7 @@ async function loadSeason() {
     : await load(season);
   if (season !== $('season').value) return;
   circles = data;
+  page = 1;
   const catalogSeason = season === ALL ? seasons[0].season : season;
   $('catalog').href = `https://catalog.m3net.jp/${catalogSeason}/circles/`;
   fillGenres();
@@ -429,7 +462,7 @@ const showError = error => { $('status').textContent = t('loadFailed', { message
 $('season').onchange = () => loadSeason().catch(showError);
 $('fullRanking').onclick = showFullRanking;
 for (const id of ['search', 'genre', 'sort', 'playableOnly', 'showAdult']) {
-  $(id).addEventListener('input', () => render());
+  $(id).addEventListener('input', filterChanged);
 }
 $('playAll').onclick = () => startQueue();
 $('prev').onclick = () => play(position - 1);

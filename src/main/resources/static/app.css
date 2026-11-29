@@ -112,7 +112,15 @@ button.primary { background: var(--rose); border-color: var(--rose); color: #fff
 .toolbar input[type="search"] { width: min(100%, 260px); }
 
 /* ---------- 社團卡片 ---------- */
-.listen main { max-width: 1320px; margin: 0 auto; padding: 20px max(16px, 3vw) 380px; }
+.listen main { max-width: 1320px; margin: 0 auto; padding: 20px max(16px, 3vw) 40px; }
+#pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 44px; }
+#pager button { min-width: 40px; }
+#pager button[aria-current="page"] { background: var(--rose); border-color: var(--rose); color: #fff; }
+footer { padding: 28px 16px 40px; background: var(--night); color: #d6d4de; text-align: center; }
+footer p { margin: 0; }
+footer a { color: #fff; margin-left: 8px; overflow-wrap: anywhere; }
+/* 播放器開著時多留空間,頁尾和分頁鈕不會被蓋住 */
+body:has(#dock.open) footer { padding-bottom: 370px; }
 #status { margin: 0 0 20px; text-align: center; color: var(--muted); }
 .grid {
   list-style: none; margin: 0; padding: 0;
@@ -168,7 +176,7 @@ button.art::after {
   .toolbar { position: static; justify-content: flex-start; }
   #dock { right: 0; left: 0; bottom: 0; width: auto; border-radius: 0; }
   #dock #playerBox { height: 210px; }
-  .listen main { padding-bottom: 400px; }
+  body:has(#dock.open) footer { padding-bottom: 400px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

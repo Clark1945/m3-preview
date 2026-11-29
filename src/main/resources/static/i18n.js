@@ -31,6 +31,7 @@ const MESSAGES = {
     soundcloudNow: '{name}(SoundCloud,不列入連播)', player: '播放器', soundcloudPlayer: 'SoundCloud 播放器',
     prev: '上一首', next: '下一首', close: '關閉播放器', allFailed: '連續多支影片無法播放,已停止',
     separator: '。', listSeparator: '、',
+    pagination: '分頁', prevPage: '上一頁', nextPage: '下一頁', contact: '聯絡我',
   },
   en: {
     title: 'M3 Previews', listen: 'Listen', catalog: 'Official catalog', mainMenu: 'Main menu', language: 'Language',
@@ -56,6 +57,7 @@ const MESSAGES = {
     soundcloudNow: '{name} (SoundCloud, not in the queue)', player: 'Player', soundcloudPlayer: 'SoundCloud player',
     prev: 'Previous', next: 'Next', close: 'Close player', allFailed: 'Stopped: several videos in a row would not play',
     separator: '. ', listSeparator: ', ',
+    pagination: 'Pages', prevPage: 'Previous page', nextPage: 'Next page', contact: 'Contact',
   },
   ja: {
     title: 'M3 試聴', listen: '試聴', catalog: '公式カタログ', mainMenu: 'メインメニュー', language: '言語',
@@ -81,6 +83,7 @@ const MESSAGES = {
     soundcloudNow: '{name}(SoundCloud、連続再生の対象外)', player: 'プレーヤー', soundcloudPlayer: 'SoundCloud プレーヤー',
     prev: '前へ', next: '次へ', close: 'プレーヤーを閉じる', allFailed: '再生できない動画が続いたため停止しました',
     separator: '。', listSeparator: '、',
+    pagination: 'ページ送り', prevPage: '前のページ', nextPage: '次のページ', contact: 'お問い合わせ',
   },
   ko: {
     title: 'M3 미리듣기', listen: '듣기', catalog: '공식 카탈로그', mainMenu: '주 메뉴', language: '언어',
@@ -106,6 +109,7 @@ const MESSAGES = {
     soundcloudNow: '{name} (SoundCloud, 연속 재생 제외)', player: '플레이어', soundcloudPlayer: 'SoundCloud 플레이어',
     prev: '이전', next: '다음', close: '플레이어 닫기', allFailed: '재생할 수 없는 영상이 이어져 중지했습니다',
     separator: '. ', listSeparator: ', ',
+    pagination: '페이지', prevPage: '이전 페이지', nextPage: '다음 페이지', contact: '문의',
   },
 };
 
