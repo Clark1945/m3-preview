@@ -11,12 +11,14 @@ mvn spring-boot:run
 
 開 <http://127.0.0.1:8088>。只聽本機。
 
-<http://127.0.0.1:8088/review.html> 可以審核訊號不足的影片;收錄後出現在試聽頁。
-審核結果存在 `video_review`,重新掃描不會洗掉。
+沒有本季影片的社團,改播頻道最新的一支(畫面標「未確認是 M3」)。
+`video_review` 是舊審核頁留下的決定,仍然套用。
 
 只顯示、掃描音樂類社團(類型代碼 A00~A16,以及沒填類型的),而且連結欄要有 YouTube 網址。
 範圍定義在 `music_circle` 檢視。首頁的 Popular Artist 與排序依 YouTube 訂閱數。
 季度選 ALL 時,同名社團合併成一筆。
+
+介面支援中、英、日、韓(`static/i18n.js`):依瀏覽器語言偏好自動選,右上角可切換並記住。
 
 ## 查證登錄影片日期
 
@@ -52,13 +54,21 @@ mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.discover=true --spring.mai
 抽樣結果寫到 `reports/discovery-2026f.md`,候選影片存 `video_candidate` 表(最多保存 30 天)。
 用 `--m3.season=2026s` 換季度。九季的展會日期在 `SeasonInfo`。配額用完會中止,重置後重跑即可接續。
 
+## 頻道最新影片
+
+要先跑過訂閱數(頻道 ID 從那裡來),然後:
+
+```
+mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.latest=true --spring.main.web-application-type=none"
+```
+
 ## YouTube 訂閱數
 
 ```
 mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.stats=true --spring.main.web-application-type=none"
 ```
 
-預設抓 2025 春到 2026 秋的頻道,每頻道 1 配額單位。數值最多保存 30 天。
+預設抓九季的頻道,每頻道 1 配額單位。數值最多保存 30 天。
 
 ## 注意
 

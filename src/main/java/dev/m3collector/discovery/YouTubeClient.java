@@ -94,6 +94,26 @@ public class YouTubeClient {
         return Optional.of(new Channel(item.path("id").asText(), uploads, resolvedBy, subscribers));
     }
 
+    /** 上傳清單的第一頁(最多 50 支),由新到舊。沒有公開影片時回空清單。 */
+    public List<Video> recentUploads(String playlistId) {
+        JsonNode body;
+        try {
+            body = get("/playlistItems?part=snippet,contentDetails&maxResults=50&playlistId={p}", playlistId);
+        } catch (HttpClientErrorException.NotFound e) {
+            return List.of();
+        }
+        List<Video> videos = new ArrayList<>();
+        for (JsonNode item : body.path("items")) {
+            String published = item.path("contentDetails").path("videoPublishedAt").asText("");
+            if (!published.isEmpty()) {
+                videos.add(new Video(item.path("contentDetails").path("videoId").asText(),
+                        item.path("snippet").path("title").asText(), "", Instant.parse(published)));
+            }
+        }
+        videos.sort((a, b) -> b.publishedAt().compareTo(a.publishedAt()));
+        return videos;
+    }
+
     /** 由新到舊列出上傳影片,翻到比 since 舊為止。 */
     public List<Video> uploadsSince(String playlistId, LocalDate since) {
         List<Video> videos = new ArrayList<>();

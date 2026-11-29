@@ -1,12 +1,20 @@
 'use strict';
 
+// 類型代碼在各語言的名稱;只收本站會顯示的音樂類
 const GENRES = {
-  A00: '古典・環境・民族・爵士', A01: '流行', A02: '搖滾', A03: '電子・Club',
-  A10: '動畫歌曲', A11: '復古遊戲', A12: '主機・街機遊戲', A13: 'PC・網路遊戲', A14: '東方Project',
-  A15: 'VOCALOID', A16: '音樂遊戲', A20: '廣播劇・談話', A29: '音響作品其他',
-  V00: '影像:動畫', V01: '影像:實拍', V02: '影像:靜態圖', V99: '影像:其他',
-  M00: '軟體・遊戲', M01: '硬體・樂譜・書籍', M02: 'YouTuber/VTuber', M99: '其他',
+  A00: { zh: '古典・環境・民族・爵士', en: 'Classical / Ambient / World / Jazz', ja: 'クラシック・環境・民族・ジャズ', ko: '클래식・앰비언트・민속・재즈' },
+  A01: { zh: '流行', en: 'Pop', ja: 'ポップス', ko: '팝' },
+  A02: { zh: '搖滾', en: 'Rock', ja: 'ロック', ko: '록' },
+  A03: { zh: '電子・Club', en: 'Techno / Club', ja: 'テクノ・クラブ', ko: '테크노・클럽' },
+  A10: { zh: '動畫歌曲', en: 'Anime songs', ja: 'アニメソング', ko: '애니메이션 송' },
+  A11: { zh: '復古遊戲', en: 'Retro games', ja: 'レトロゲーム', ko: '레트로 게임' },
+  A12: { zh: '主機・街機遊戲', en: 'Console / Arcade games', ja: 'コンシューマ・アーケード', ko: '콘솔・아케이드 게임' },
+  A13: { zh: 'PC・網路遊戲', en: 'PC / Online games', ja: 'PC・ネットゲーム', ko: 'PC・온라인 게임' },
+  A14: { zh: '東方Project', en: 'Touhou Project', ja: '東方Project', ko: '동방 Project' },
+  A15: { zh: 'VOCALOID', en: 'VOCALOID', ja: 'VOCALOID', ko: 'VOCALOID' },
+  A16: { zh: '音樂遊戲', en: 'Rhythm games', ja: '音ゲー', ko: '리듬 게임' },
 };
+const genreName = code => GENRES[code]?.[language] ?? code;
 
 const $ = id => document.getElementById(id);
 let seasons = [];
@@ -16,17 +24,22 @@ let position = -1;
 let player = null;
 let playerReady = false;
 let failures = 0;     // 連續播不出來的次數
+let nowText = () => '';  // 播放列文字;換語言時重算
 
 const ALL = 'all';
 const PAGE_SIZE = 60;  // 卡片分批畫,全部季度有好幾千張
 let shown = [];        // 目前篩選結果
 let drawn = 0;         // 已經畫出幾張
 
-// 可連播的影片:社團登錄的,或(沒登錄時)自動找到的。跨季合併的社團直接帶清單
-const videos = c => c.videoList ?? (c.youtube.length ? c.youtube : c.auto);
-const fromSearch = c => c.autoOnly ?? !c.youtube.length;
+// 本季影片:社團登錄的,或(沒登錄時)自動找到的
+const seasonVideos = c => c.youtube.length ? c.youtube : c.auto;
+// 可連播的影片:沒有本季影片就用頻道最新的一支。跨季合併的社團直接帶清單
+const videos = c => c.videoList ?? (seasonVideos(c).length ? seasonVideos(c) : c.latest);
+const onlyLatest = c => c.isLatest ?? (!seasonVideos(c).length && c.latest.length > 0);
+const fromSearch = c => !onlyLatest(c) && (c.autoOnly ?? !c.youtube.length);
+const sourceNote = c => onlyLatest(c) ? t('latestVideo') : fromSearch(c) ? t('found') : '';
 
-const seasonLabel = s => s === ALL ? '全部季度' : s.slice(0, 4) + (s.endsWith('f') ? ' 秋' : ' 春');
+const seasonLabel = s => s === ALL ? t('allSeasons') : t(s.endsWith('f') ? 'autumn' : 'spring', { y: s.slice(0, 4) });
 
 const linkLabel = link => link.platform === 'other'
   ? new URL(link.url, location.href).hostname.replace(/^www\./, '')
@@ -41,13 +54,15 @@ function mergeSeasons(lists) {
       let m = merged.get(key);
       if (!m) {
         m = {
-          ...c, id: merged.size + 1, latest: season, seasonCount: 0, videoList: [], autoOnly: true,
-          links: [], soundcloud: [], nicovideo: [], offSeason: [], adult: false, unchecked: false, subscribers: null,
+          ...c, id: merged.size + 1, lastSeason: season, seasonCount: 0, videoList: [], autoOnly: true,
+          links: [], soundcloud: [], nicovideo: [], offSeason: [], latest: [],
+          adult: false, unchecked: false, subscribers: null,
         };
         merged.set(key, m);
       }
       m.seasonCount++;
-      m.videoList = [...new Set([...m.videoList, ...videos(c)])];
+      m.videoList = [...new Set([...m.videoList, ...seasonVideos(c)])];
+      if (!m.latest.length) m.latest = c.latest;
       if (c.youtube.length) m.autoOnly = false;
       // 各季寫法常不同(http/https、結尾斜線、換帳號):同一種連結只留最新一季填的
       const known = new Set(m.links.map(linkLabel));
@@ -61,6 +76,11 @@ function mergeSeasons(lists) {
     }
   }
   const all = [...merged.values()];
+  // 各季都找不到 M3 影片的,才用頻道最新的一支
+  for (const m of all) {
+    m.isLatest = !m.videoList.length && m.latest.length > 0;
+    if (m.isLatest) m.videoList = m.latest;
+  }
   // 某一季是舊曲、另一季是本季作品時,可播清單裡有的就不再列為非本季
   for (const m of all) m.offSeason = m.offSeason.filter(id => !m.videoList.includes(id));
   return all;
@@ -74,7 +94,7 @@ function el(tag, props = {}, ...children) {
 
 async function getJson(url) {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} 回應 ${response.status}`);
+  if (!response.ok) throw new Error(t('httpError', { url, status: response.status }));
   return response.json();
 }
 
@@ -106,21 +126,21 @@ const POPULAR_SIZE = 12;
 function renderPopular() {
   const ranked = circles.filter(c => !c.adult && c.subscribers != null).sort(bySubscribers);
   $('popular').hidden = !ranked.length;
-  $('popularNote').textContent = `依 YouTube 訂閱數排序,${ranked.length} 個社團有資料`;
+  $('popularNote').textContent = t('popularNote', { n: formatNumber(ranked.length) });
   $('popularList').replaceChildren(...ranked.slice(0, POPULAR_SIZE).map(circle => {
     const channel = circle.links.find(link => link.platform === 'youtube');
     const content = [
       videos(circle).length ? thumbnail(videos(circle)[0]) : el('span', { className: 'noart' }),
       el('span', { className: 'who' },
         el('span', { className: 'name', textContent: circle.name, lang: 'ja' }),
-        el('span', { className: 'count', textContent: `訂閱 ${circle.subscribers.toLocaleString()}` })),
+        el('span', { className: 'count', textContent: t('subscribers', { n: formatNumber(circle.subscribers) }) })),
     ];
     let item;
     if (videos(circle).length) {
-      item = el('button', { title: `播放 ${circle.name}`, disabled: !playerReady, onclick: () => startQueue(circle) },
+      item = el('button', { title: t('play', { name: circle.name }), disabled: !playerReady, onclick: () => startQueue(circle) },
         ...content);
     } else {
-      item = el('a', { title: `開啟 ${circle.name} 的 YouTube`, target: '_blank', rel: 'noopener noreferrer' },
+      item = el('a', { title: t('openChannel', { name: circle.name }), target: '_blank', rel: 'noopener noreferrer' },
         ...content);
       if (channel) item.href = channel.url;
     }
@@ -144,10 +164,14 @@ function render() {
   const noAdultFlag = seasons.filter(s => (code === ALL || s.season === code) && !s.hasAdultFlag);
   // 搜尋時,告訴使用者有幾筆是被「只看可連播」藏起來的
   const hidden = $('search').value.trim() ? filtered(false).length - shown.length : 0;
-  $('status').textContent = `${seasonLabel(code)}:顯示 ${shown.length} / ${circles.length} 個社團`
-    + (hidden ? `。另有 ${hidden} 個符合但沒有可連播影片,取消「只看可連播」可看到` : '')
-    + ($('sort').value === 'subscribers' ? '。依訂閱數高到低,沒有資料的排最後' : '')
-    + (noAdultFlag.length ? `。${noAdultFlag.map(s => seasonLabel(s.season)).join('、')}的來源資料沒有成人標記,無法過濾` : '');
+  $('status').textContent = [
+    t('status', { season: seasonLabel(code), shown: formatNumber(shown.length), total: formatNumber(circles.length) }),
+    hidden ? t('statusHidden', { n: formatNumber(hidden) }) : '',
+    $('sort').value === 'subscribers' ? t('statusSorted') : '',
+    noAdultFlag.length
+      ? t('statusNoAdultFlag', { seasons: noAdultFlag.map(s => seasonLabel(s.season)).join(t('listSeparator')) })
+      : '',
+  ].filter(Boolean).join(t('separator'));
   $('list').replaceChildren();
   drawn = 0;
   drawMore();
@@ -177,7 +201,7 @@ function card(circle) {
   let art;
   if (list.length) {
     art = el('button', {
-      className: 'art', title: `從 ${circle.name} 開始連播`, disabled: !playerReady,
+      className: 'art', title: t('playFrom', { name: circle.name }), disabled: !playerReady,
       onclick: () => startQueue(circle),
     }, thumbnail(list[0]));
     art.setAttribute('aria-label', art.title);
@@ -192,22 +216,23 @@ function card(circle) {
   for (const link of circle.links) {
     external(link.url, linkLabel(link));
   }
-  for (const id of circle.offSeason) external(`https://youtu.be/${id}`, '目錄試聽(非本季)');
-  for (const id of circle.nicovideo) external(`https://www.nicovideo.jp/watch/${id}`, 'ニコニコ試聽');
+  for (const id of circle.offSeason) external(`https://youtu.be/${id}`, t('offSeason'));
+  for (const id of circle.nicovideo) external(`https://www.nicovideo.jp/watch/${id}`, t('nicovideo'));
 
   const meta = [
-    circle.latest ? `參加 ${circle.seasonCount} 季,最近 ${seasonLabel(circle.latest)}` : '',
-    circle.space, GENRES[circle.genre] || circle.genre,
-    list.length ? `${list.length} 支影片${fromSearch(circle) ? '(自動找到)' : ''}` : '',
-    circle.unchecked ? '日期未查' : '',
-    circle.subscribers == null ? '' : `訂閱 ${circle.subscribers.toLocaleString()}`,
-    circle.adult ? '成人向' : ''];
+    circle.lastSeason ? t('attended', { n: circle.seasonCount, season: seasonLabel(circle.lastSeason) }) : '',
+    circle.space, circle.genre ? genreName(circle.genre) : '',
+    onlyLatest(circle) ? sourceNote(circle)
+      : list.length ? t(fromSearch(circle) ? 'videosFound' : 'videos', { n: list.length }) : '',
+    circle.unchecked ? t('unchecked') : '',
+    circle.subscribers == null ? '' : t('subscribers', { n: formatNumber(circle.subscribers) }),
+    circle.adult ? t('adult') : ''];
   const li = el('li', { className: 'card' }, art,
     el('div', { className: 'name', textContent: circle.name, lang: 'ja' }),
     el('div', { className: 'meta' }, ...meta.filter(Boolean).map(text => el('span', { textContent: text }))),
     links);
   if (circle.soundcloud.length) {
-    li.append(el('button', { className: 'sc', textContent: '用 SoundCloud 播放', onclick: () => playSoundcloud(circle) }));
+    li.append(el('button', { className: 'sc', textContent: t('soundcloudPlay'), onclick: () => playSoundcloud(circle) }));
   }
   li.dataset.id = circle.id;
   return li;
@@ -216,11 +241,14 @@ function card(circle) {
 /** 首屏拼貼:從本季可播社團裡等距挑 20 個。 */
 function renderCollage() {
   const playable = circles.filter(c => !c.adult && videos(c).length);
-  const step = Math.max(1, Math.floor(playable.length / 20));
-  const picks = playable.filter((_, i) => i % step === 0).slice(0, 20);
+  // 拼貼優先用有 M3 影片的社團
+  const own = playable.filter(c => !onlyLatest(c));
+  const pool = own.length >= 20 ? own : playable;
+  const step = Math.max(1, Math.floor(pool.length / 20));
+  const picks = pool.filter((_, i) => i % step === 0).slice(0, 20);
   $('collage').replaceChildren(...picks.map((circle, i) => {
     const tile = el('button', {
-      title: `播放 ${circle.name}`, disabled: !playerReady, onclick: () => startQueue(circle),
+      title: t('play', { name: circle.name }), disabled: !playerReady, onclick: () => startQueue(circle),
     }, thumbnail(videos(circle)[0]));
     tile.setAttribute('aria-label', tile.title);
     tile.style.setProperty('--i', i);
@@ -229,8 +257,11 @@ function renderCollage() {
   const season = $('season').value;
   $('heading').textContent = `M3 ${seasonLabel(season)}`;
   $('summary').textContent = playable.length
-    ? `${playable.length} 個社團可以直接播放,共 ${circles.length} 個有 YouTube 的音樂社團`
-    : '這個範圍還沒有可播放的影片';
+    ? t('summary', {
+      own: formatNumber(own.length), latest: formatNumber(playable.length - own.length),
+      total: formatNumber(circles.length),
+    })
+    : t('summaryNone');
 }
 
 /** 佇列 = 目前篩選結果裡的所有 YouTube 影片;start 指定從哪個社團開始。 */
@@ -261,11 +292,16 @@ function play(index) {
   $('playerBox').hidden = false;
   $('dock').classList.add('open'); // 先讓播放器看得到,再開始播
   player.loadVideoById(videoId);
-  $('now').textContent = `${position + 1} / ${queue.length}  ${circle.name}${circle.space ? `(${circle.space})` : ''}`
-    + (fromSearch(circle) ? ' · 自動找到' : '');
+  const label = `${position + 1} / ${queue.length}  ${circle.name}${circle.space ? `(${circle.space})` : ''}`;
+  showNow(() => label + (sourceNote(circle) ? ` · ${sourceNote(circle)}` : ''));
   $('prev').disabled = position === 0;
   $('next').disabled = position === queue.length - 1;
   highlight();
+}
+
+function showNow(text) {
+  nowText = text;
+  $('now').textContent = nowText();
 }
 
 function closePlayer() {
@@ -289,7 +325,7 @@ function playSoundcloud(circle) {
   $('dock').classList.add('open');
   position = -1;
   $('prev').disabled = $('next').disabled = true;
-  $('now').textContent = `${circle.name}(SoundCloud,不列入連播)`;
+  showNow(() => t('soundcloudNow', { name: circle.name }));
   highlight();
   const track = encodeURIComponent(`https://api.soundcloud.com/tracks/${circle.soundcloud[0]}`);
   $('sc').src = `https://w.soundcloud.com/player/?url=${track}&auto_play=true`;
@@ -316,7 +352,7 @@ window.onYouTubeIframeAPIReady = () => {
       // 影片被刪除、設私人或禁止嵌入時跳下一首;連錯太多次就停
       onError: () => {
         if (++failures > 5) {
-          $('now').textContent = '連續多支影片無法播放,已停止';
+          showNow(() => t('allFailed'));
           return;
         }
         play(position + 1);
@@ -325,9 +361,53 @@ window.onYouTubeIframeAPIReady = () => {
   });
 };
 
+function fillGenres() {
+  const codes = [...new Set(circles.map(c => c.genre).filter(Boolean))].sort();
+  const selected = $('genre').value;
+  $('genre').replaceChildren(new Option(t('allGenres'), ''), ...codes.map(c => new Option(genreName(c), c)));
+  $('genre').value = codes.includes(selected) ? selected : '';
+}
+
+function fillSeasons() {
+  const selected = $('season').value || seasons[0]?.season; // 預設最新一季
+  $('season').replaceChildren(new Option(t('allSeasonsOption'), ALL), ...seasons.map(s => new Option(
+    t('seasonOption', { season: seasonLabel(s.season), n: formatNumber(s.playable) }), s.season)));
+  $('season').value = selected;
+}
+
+/** 套用目前語言;資料不用重新讀取。 */
+function applyLanguage() {
+  if (circles.length) {
+    delete $('summary').dataset.i18n;
+    delete $('status').dataset.i18n;
+  }
+  translatePage();
+  for (const button of $('languages').children) {
+    button.setAttribute('aria-pressed', button.value === language);
+  }
+  if (!seasons.length) return;
+  fillSeasons();
+  if (circles.length) {
+    fillGenres();
+    renderCollage();
+    renderPopular();
+    render();
+  }
+  $('now').textContent = nowText();
+}
+
+$('languages').replaceChildren(...LANGUAGES.map(l => el('button', {
+  type: 'button', value: l.code, textContent: l.label, lang: l.html,
+  onclick: () => {
+    setLanguage(l.code);
+    applyLanguage();
+  },
+})));
+applyLanguage();
+
 async function loadSeason() {
   const season = $('season').value;
-  $('status').textContent = '讀取中…';
+  $('status').textContent = t('loading');
   $('list').replaceChildren();
   shown = [];
   const load = code => getJson(`api/seasons/${code}/circles`);
@@ -338,16 +418,13 @@ async function loadSeason() {
   circles = data;
   const catalogSeason = season === ALL ? seasons[0].season : season;
   $('catalog').href = `https://catalog.m3net.jp/${catalogSeason}/circles/`;
-  const codes = [...new Set(circles.map(c => c.genre).filter(Boolean))].sort();
-  const selected = $('genre').value;
-  $('genre').replaceChildren(new Option('全部類型', ''), ...codes.map(c => new Option(GENRES[c] || c, c)));
-  $('genre').value = codes.includes(selected) ? selected : '';
+  fillGenres();
   renderCollage();
   renderPopular();
   render();
 }
 
-const showError = error => { $('status').textContent = `讀取失敗:${error.message}`; };
+const showError = error => { $('status').textContent = t('loadFailed', { message: error.message }); };
 
 $('season').onchange = () => loadSeason().catch(showError);
 $('fullRanking').onclick = showFullRanking;
@@ -362,11 +439,9 @@ $('close').onclick = closePlayer;
 (async () => {
   seasons = await getJson('api/seasons');
   if (!seasons.length) {
-    $('status').textContent = '資料庫沒有資料,請先匯入';
+    $('status').textContent = t('empty');
     return;
   }
-  $('season').replaceChildren(new Option('ALL(全部季度)', ALL),
-    ...seasons.map(s => new Option(`${seasonLabel(s.season)}(可播 ${s.playable})`, s.season)));
-  $('season').value = seasons[0].season; // 預設仍是最新一季
+  fillSeasons();
   await loadSeason();
 })().catch(showError);

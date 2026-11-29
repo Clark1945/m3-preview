@@ -23,7 +23,7 @@ public class StatsRunner implements ApplicationRunner {
     private final List<String> seasons;
 
     public StatsRunner(JdbcTemplate jdbc, YouTubeClient youtube,
-                       @Value("${m3.stats-seasons:2025s,2025f,2026s,2026f}") List<String> seasons) {
+                       @Value("${m3.stats-seasons:2022f,2023s,2023f,2024s,2024f,2025s,2025f,2026s,2026f}") List<String> seasons) {
         this.jdbc = jdbc;
         this.youtube = youtube;
         this.seasons = seasons;

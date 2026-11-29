@@ -11,20 +11,20 @@
 <body class="listen">
 
 <div class="hero">
-  <nav class="nav" aria-label="主選單">
-    <a class="brand" href="index.html">M3 試聽</a>
-    <a href="index.html" aria-current="page">試聽</a>
-    <a href="review.html">審核影片</a>
-    <a id="catalog" target="_blank" rel="noopener">官方目錄</a>
+  <nav class="nav" data-i18n-label="mainMenu">
+    <a class="brand" href="index.html" data-i18n="title">M3 試聽</a>
+    <a href="index.html" aria-current="page" data-i18n="listen">試聽</a>
+    <a id="catalog" target="_blank" rel="noopener" data-i18n="catalog">官方目錄</a>
+    <div id="languages" class="languages" role="group" data-i18n-label="language"></div>
   </nav>
 
   <div class="intro">
-    <h1><span id="heading">M3</span><br>新譜<em>連續試聽</em></h1>
-    <p id="summary">讀取中…</p>
+    <h1><span id="heading">M3</span><br><span data-i18n="heroLead">新譜</span> <em data-i18n="heroEm">連續試聽</em></h1>
+    <p id="summary" data-i18n="loading">讀取中…</p>
     <div class="actions">
-      <button id="playAll" class="primary" disabled>連續播放</button>
-      <a class="ghost" href="#browse">瀏覽社團</a>
-      <label><input id="shuffle" type="checkbox"> 隨機播放</label>
+      <button id="playAll" class="primary" disabled data-i18n="playAll">連續播放</button>
+      <a class="ghost" href="#browse" data-i18n="browse">瀏覽社團</a>
+      <label><input id="shuffle" type="checkbox"> <span data-i18n="shuffle">隨機播放</span></label>
     </div>
   </div>
 
@@ -32,43 +32,45 @@
 </div>
 
 <section id="popular" aria-labelledby="popularTitle" hidden>
-  <h2 id="popularTitle">Popular <em>Artist</em></h2>
+  <h2 id="popularTitle" lang="en">Popular <em>Artist</em></h2>
   <p id="popularNote"></p>
   <ol id="popularList"></ol>
-  <button id="fullRanking">看完整排行</button>
+  <button id="fullRanking" data-i18n="fullRanking">看完整排行</button>
 </section>
 
 <div class="toolbar" id="browse">
-  <select id="season" aria-label="季度"></select>
-  <input id="search" type="search" placeholder="搜尋社團名、攤位號、帳號" aria-label="搜尋">
-  <select id="genre" aria-label="類型"></select>
-  <select id="sort" aria-label="排序">
-    <option value="space">依攤位順序</option>
-    <option value="subscribers">訂閱數高到低</option>
+  <select id="season" data-i18n-label="season"></select>
+  <input id="search" type="search" data-i18n-label="search" data-i18n-placeholder="searchPlaceholder">
+  <select id="genre" data-i18n-label="genre"></select>
+  <select id="sort" data-i18n-label="sort" autocomplete="off">
+    <option value="subscribers" selected data-i18n="sortSubscribers">訂閱數高到低</option>
+    <option value="space" data-i18n="sortSpace">依攤位順序</option>
   </select>
-  <label><input id="playableOnly" type="checkbox" checked> 只看可連播</label>
-  <label><input id="showAdult" type="checkbox"> 顯示成人向</label></div>
+  <label><input id="playableOnly" type="checkbox" checked> <span data-i18n="playableOnly">只看可連播</span></label>
+  <label><input id="showAdult" type="checkbox"> <span data-i18n="showAdult">顯示成人向</span></label>
+</div>
 
 <main>
-  <p id="status" role="status">讀取中…</p>
+  <p id="status" role="status" data-i18n="loading">讀取中…</p>
   <ul id="list" class="grid"></ul>
   <div id="more" aria-hidden="true"></div>
 </main>
 
 <!-- 播放中的影片必須看得到,所以播放器固定浮在右下角 -->
-<aside id="dock" aria-label="播放器">
+<aside id="dock" data-i18n-label="player">
   <div id="playerBox"><div id="player"></div></div>
   <div id="scBox" hidden>
-    <iframe id="sc" title="SoundCloud 播放器" allow="autoplay"></iframe>
+    <iframe id="sc" data-i18n-title="soundcloudPlayer" allow="autoplay"></iframe>
   </div>
   <p id="now"></p>
   <div class="controls">
-    <button id="prev" disabled>上一首</button>
-    <button id="next" disabled>下一首</button>
-    <button id="close">關閉播放器</button>
+    <button id="prev" disabled data-i18n="prev">上一首</button>
+    <button id="next" disabled data-i18n="next">下一首</button>
+    <button id="close" data-i18n="close">關閉播放器</button>
   </div>
 </aside>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body>

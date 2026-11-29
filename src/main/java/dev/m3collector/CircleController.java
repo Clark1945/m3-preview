@@ -25,19 +25,40 @@ public class CircleController {
      * youtube:社團登錄、而且可當本季試聽的影片;unchecked 表示其中有還沒查過上傳日期的。
      * offSeason:目錄試聽欄位裡不屬於本季(或已下架)的影片,只提供連結。
      * auto:自動找到的影片,只有 youtube 是空的時候才會用到。
+     * latest:上面兩者都沒有時,頻道最新的一支(不保證和 M3 有關),最多一個。
      */
     public record Circle(long id, String name, String phonetic, String genre, String space, boolean adult,
                          List<String> youtube, List<String> auto, List<String> soundcloud, List<String> nicovideo,
-                         List<Link> links, Long subscribers, boolean unchecked, List<String> offSeason) {}
+                         List<Link> links, Long subscribers, boolean unchecked, List<String> offSeason, List<String> latest) {}
 
     /**
      * 可播的自動搜尋影片:人工決定優先,沒審過的只收 AUTO。
      * YouTube API 資料最多保存 30 天,過期的不使用。
      */
-    private static final String USABLE_FOUND = """
+    static final String USABLE_FOUND = """
             video_candidate v LEFT JOIN video_review r USING (season, circle_id, video_id)
              WHERE v.fetched_at > now() - interval '30 days'
                AND coalesce(r.decision, CASE WHEN v.tier = 'AUTO' THEN 'ACCEPT' END) = 'ACCEPT'""";
+
+    /** 社團和 YouTube 頻道的對應:頻道連結,或單支影片連結反查到的頻道。 */
+    static final String CIRCLE_CHANNELS = """
+            SELECT l.season, l.circle_id, s.channel_id
+              FROM circle_link l
+              JOIN music_circle m USING (season, circle_id)
+              JOIN youtube_channel_stats s ON s.reference = l.external_id
+             WHERE l.platform = 'youtube' AND l.kind = 'channel' AND s.channel_id IS NOT NULL
+               AND s.fetched_at > now() - interval '30 days'
+             UNION
+            SELECT l.season, l.circle_id, i.channel_id
+              FROM circle_link l
+              JOIN music_circle m USING (season, circle_id)
+              JOIN video_info i ON i.video_id = l.external_id
+             WHERE l.platform = 'youtube' AND l.kind = 'video' AND i.channel_id IS NOT NULL
+               AND i.fetched_at > now() - interval '30 days'""";
+
+    private static final String LATEST = "SELECT x.season, x.circle_id, t.video_id FROM (" + CIRCLE_CHANNELS
+            + ") x JOIN channel_latest t USING (channel_id)"
+            + " WHERE t.video_id IS NOT NULL AND t.fetched_at > now() - interval '30 days'";
 
     private final JdbcTemplate jdbc;
 
@@ -58,6 +79,9 @@ public class CircleController {
                 rs -> {
                     found.computeIfAbsent(rs.getString("season"), k -> new HashSet<>()).add(rs.getLong("circle_id"));
                 });
+        jdbc.query(LATEST, rs -> {
+            found.computeIfAbsent(rs.getString("season"), k -> new HashSet<>()).add(rs.getLong("circle_id"));
+        });
         return jdbc.query("""
                 SELECT season, count(*) AS circles, bool_or(adult) AS has_adult
                   FROM music_circle
@@ -104,7 +128,7 @@ public class CircleController {
                     circles.put(id, new Circle(id, rs.getString("name"), rs.getString("phonetic"),
                             rs.getString("genre"), space, rs.getBoolean("adult"),
                             youtube, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
-                            new ArrayList<>(), rs.getObject("subscribers", Long.class), unchecked, offSeason));
+                            new ArrayList<>(), rs.getObject("subscribers", Long.class), unchecked, offSeason, new ArrayList<>()));
                 }, season);
 
         jdbc.query("SELECT circle_id, type, embed_id FROM circle_embed WHERE season = ? ORDER BY circle_id, position",
@@ -149,6 +173,13 @@ public class CircleController {
                 }, season);
 
         addDiscovered(season, circles);
+        // 沒有本季影片的社團:取它各頻道裡最新的一支
+        jdbc.query(LATEST + " AND x.season = ? ORDER BY t.published_at DESC", rs -> {
+            Circle c = circles.get(rs.getLong("circle_id"));
+            if (c != null && c.youtube().isEmpty() && c.auto().isEmpty() && c.latest().isEmpty()) {
+                c.latest().add(rs.getString("video_id"));
+            }
+        }, season);
         return List.copyOf(circles.values());
     }
 
