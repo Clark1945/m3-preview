@@ -32,6 +32,7 @@ const MESSAGES = {
     prev: '上一首', next: '下一首', close: '關閉播放器', allFailed: '連續多支影片無法播放,已停止',
     separator: '。', listSeparator: '、',
     pagination: '分頁', prevPage: '上一頁', nextPage: '下一頁', contact: '聯絡我',
+    updated: '資料更新於 {date}', updatedExpired: '資料更新於 {date},已超過 30 天,部分內容停用',
   },
   en: {
     title: 'M3 Previews', listen: 'Listen', catalog: 'Official catalog', mainMenu: 'Main menu', language: 'Language',
@@ -58,6 +59,7 @@ const MESSAGES = {
     prev: 'Previous', next: 'Next', close: 'Close player', allFailed: 'Stopped: several videos in a row would not play',
     separator: '. ', listSeparator: ', ',
     pagination: 'Pages', prevPage: 'Previous page', nextPage: 'Next page', contact: 'Contact',
+    updated: 'Data updated {date}', updatedExpired: 'Data from {date} is over 30 days old; some content is off',
   },
   ja: {
     title: 'M3 試聴', listen: '試聴', catalog: '公式カタログ', mainMenu: 'メインメニュー', language: '言語',
@@ -84,6 +86,7 @@ const MESSAGES = {
     prev: '前へ', next: '次へ', close: 'プレーヤーを閉じる', allFailed: '再生できない動画が続いたため停止しました',
     separator: '。', listSeparator: '、',
     pagination: 'ページ送り', prevPage: '前のページ', nextPage: '次のページ', contact: 'お問い合わせ',
+    updated: 'データ更新日 {date}', updatedExpired: 'データ更新日 {date}。30日を過ぎたため一部を停止しています',
   },
   ko: {
     title: 'M3 미리듣기', listen: '듣기', catalog: '공식 카탈로그', mainMenu: '주 메뉴', language: '언어',
@@ -110,6 +113,7 @@ const MESSAGES = {
     prev: '이전', next: '다음', close: '플레이어 닫기', allFailed: '재생할 수 없는 영상이 이어져 중지했습니다',
     separator: '. ', listSeparator: ', ',
     pagination: '페이지', prevPage: '이전 페이지', nextPage: '다음 페이지', contact: '문의',
+    updated: '데이터 갱신일 {date}', updatedExpired: '데이터 갱신일 {date}. 30일이 지나 일부 내용을 중지했습니다',
   },
 };
 

@@ -6,6 +6,12 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "mvn", "-q", "-B", "spring-boot:run"],
       "port": 8088
+    },
+    {
+      "name": "m3-static",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8089", "--bind", "127.0.0.1", "--directory", "dist"],
+      "port": 8089
     }
   ]
 }

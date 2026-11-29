@@ -27,6 +27,13 @@ let failures = 0;     // 連續播不出來的次數
 let nowText = () => '';  // 播放列文字;換語言時重算
 
 const ALL = 'all';
+// 靜態版讀匯出的 JSON,本機版呼叫後端
+const CONFIG = window.M3_CONFIG ?? { static: false };
+const seasonsUrl = CONFIG.static ? 'data/seasons.json' : 'api/seasons';
+const circlesUrl = code => CONFIG.static ? `data/${code}.json` : `api/seasons/${code}/circles`;
+// YouTube API 資料最多保存 30 天:靜態檔過期後,不再使用自動找到的影片、最新影片與訂閱數
+const expired = CONFIG.static && Date.now() - Date.parse(CONFIG.generatedAt) > 30 * 24 * 60 * 60 * 1000;
+const dropExpired = list => expired ? list.map(c => ({ ...c, auto: [], latest: [], subscribers: null })) : list;
 const PAGE_SIZE = 24;  // 2、3、4 欄都排得滿
 let shown = [];        // 目前篩選結果(連播用整份,不只這一頁)
 let page = 1;
@@ -414,6 +421,13 @@ function applyLanguage() {
     delete $('status').dataset.i18n;
   }
   translatePage();
+  if (CONFIG.static) {
+    // 成人向社團沒有匯出,篩選框沒有作用
+    $('showAdult').closest('label').hidden = true;
+    $('updated').hidden = false;
+    const date = new Date(CONFIG.generatedAt).toISOString().slice(0, 10);
+    $('updated').textContent = t(expired ? 'updatedExpired' : 'updated', { date });
+  }
   for (const button of $('languages').children) {
     button.setAttribute('aria-pressed', button.value === language);
   }
@@ -442,7 +456,7 @@ async function loadSeason() {
   $('status').textContent = t('loading');
   $('list').replaceChildren();
   shown = [];
-  const load = code => getJson(`api/seasons/${code}/circles`);
+  const load = async code => dropExpired(await getJson(circlesUrl(code)));
   const data = season === ALL
     ? mergeSeasons(await Promise.all(seasons.map(async s => ({ season: s.season, circles: await load(s.season) }))))
     : await load(season);
@@ -470,7 +484,7 @@ $('next').onclick = () => play(position + 1);
 $('close').onclick = closePlayer;
 
 (async () => {
-  seasons = await getJson('api/seasons');
+  seasons = await getJson(seasonsUrl);
   if (!seasons.length) {
     $('status').textContent = t('empty');
     return;

@@ -118,6 +118,7 @@ button.primary { background: var(--rose); border-color: var(--rose); color: #fff
 #pager button[aria-current="page"] { background: var(--rose); border-color: var(--rose); color: #fff; }
 footer { padding: 28px 16px 40px; background: var(--night); color: #d6d4de; text-align: center; }
 footer p { margin: 0; }
+#updated { margin-top: 8px; font-size: 13px; }
 footer a { color: #fff; margin-left: 8px; overflow-wrap: anywhere; }
 /* 播放器開著時多留空間,頁尾和分頁鈕不會被蓋住 */
 body:has(#dock.open) footer { padding-bottom: 370px; }

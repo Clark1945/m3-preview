@@ -20,6 +20,22 @@ mvn spring-boot:run
 
 介面支援中、英、日、韓(`static/i18n.js`):依瀏覽器語言偏好自動選,右上角可切換並記住。
 
+## 匯出靜態網站
+
+```
+mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.export=true --spring.main.web-application-type=none"
+```
+
+產生 `dist/`(網頁加各季 JSON),可直接放到 Cloudflare Pages 等靜態主機:
+
+```
+npx wrangler pages deploy dist --project-name <專案名>
+```
+
+- 成人向社團不匯出。
+- 資料超過 30 天後,網頁會停用自動找到的影片、最新影片與訂閱數,所以至少每月重抓、重匯出一次。
+- `dist/` 含目錄與 YouTube 資料,公開前請自行確認授權問題;它不進版控。
+
 ## 查證登錄影片日期
 
 社團登錄的影片可能是舊曲。上傳日期不在該季期間(展前 90 天到展後 7 天)的不會播;還沒查的先播並標「日期未查」。

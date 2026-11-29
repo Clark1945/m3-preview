@@ -3,6 +3,8 @@ target/
 # 目錄原始資料與報告不進版控
 data/
 reports/
+# 靜態匯出含目錄與 YouTube 資料,不進版控
+dist/
 *.pdf
 .claude/settings.local.json
 .idea/
