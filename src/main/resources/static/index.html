@@ -4,39 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>M3 試聽</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:ital,wght@0,400;0,500;0,700;1,700&display=swap">
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
-<header>
-  <h1>M3 試聽</h1>
+<body class="listen">
+
+<div class="hero">
+  <nav class="nav" aria-label="主選單">
+    <a class="brand" href="index.html">M3 試聽</a>
+    <a href="index.html" aria-current="page">試聽</a>
+    <a href="review.html">審核影片</a>
+    <a id="catalog" target="_blank" rel="noopener">官方目錄</a>
+  </nav>
+
+  <div class="intro">
+    <h1><span id="heading">M3</span><br>新譜<em>連續試聽</em></h1>
+    <p id="summary">讀取中…</p>
+    <div class="actions">
+      <button id="playAll" class="primary" disabled>連續播放</button>
+      <a class="ghost" href="#browse">瀏覽社團</a>
+      <label><input id="shuffle" type="checkbox"> 隨機播放</label>
+    </div>
+  </div>
+
+  <div class="stage"><div id="collage"></div></div>
+</div>
+
+<section id="popular" aria-labelledby="popularTitle" hidden>
+  <h2 id="popularTitle">Popular <em>Artist</em></h2>
+  <p id="popularNote"></p>
+  <ol id="popularList"></ol>
+  <button id="fullRanking">看完整排行</button>
+</section>
+
+<div class="toolbar" id="browse">
   <select id="season" aria-label="季度"></select>
-  <input id="search" type="search" placeholder="搜尋社團名、攤位號" aria-label="搜尋">
+  <input id="search" type="search" placeholder="搜尋社團名、攤位號、帳號" aria-label="搜尋">
   <select id="genre" aria-label="類型"></select>
+  <select id="sort" aria-label="排序">
+    <option value="space">依攤位順序</option>
+    <option value="subscribers">訂閱數高到低</option>
+  </select>
   <label><input id="playableOnly" type="checkbox" checked> 只看可連播</label>
-  <label><input id="showAdult" type="checkbox"> 顯示成人向</label>
-  <label><input id="noYoutube" type="checkbox"> 沒有 YouTube 連結</label>
-  <a href="review.html">審核影片</a>
-</header>
-<p id="status" role="status">讀取中…</p>
+  <label><input id="showAdult" type="checkbox"> 顯示成人向</label></div>
 
 <main>
-  <section id="side">
-    <div id="playerBox"><div id="player"></div></div>
-    <p id="now">按「連續播放」或點任一社團的 ▶</p>
-    <div class="controls">
-      <button id="playAll" disabled>連續播放</button>
-      <button id="prev" disabled>上一首</button>
-      <button id="next" disabled>下一首</button>
-      <label><input id="shuffle" type="checkbox"> 隨機</label>
-    </div>
-    <div id="scBox" hidden>
-      <p class="note">SoundCloud(單獨播放,不列入連播)</p>
-      <iframe id="sc" title="SoundCloud 播放器" allow="autoplay"></iframe>
-    </div>
-    <p class="note"><a id="catalog" target="_blank" rel="noopener">開啟官方目錄</a></p>
-  </section>
-  <ul id="list"></ul>
+  <p id="status" role="status">讀取中…</p>
+  <ul id="list" class="grid"></ul>
 </main>
+
+<!-- 播放中的影片必須看得到,所以播放器固定浮在右下角 -->
+<aside id="dock" aria-label="播放器">
+  <div id="playerBox"><div id="player"></div></div>
+  <div id="scBox" hidden>
+    <iframe id="sc" title="SoundCloud 播放器" allow="autoplay"></iframe>
+  </div>
+  <p id="now"></p>
+  <div class="controls">
+    <button id="prev" disabled>上一首</button>
+    <button id="next" disabled>下一首</button>
+    <button id="close">關閉播放器</button>
+  </div>
+</aside>
 
 <script src="app.js"></script>
 <script src="https://www.youtube.com/iframe_api"></script>

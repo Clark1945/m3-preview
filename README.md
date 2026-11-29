@@ -14,7 +14,8 @@ mvn spring-boot:run
 <http://127.0.0.1:8088/review.html> 可以審核訊號不足的影片;收錄後出現在試聽頁。
 審核結果存在 `video_review`,重新掃描不會洗掉。
 
-只顯示、掃描音樂類社團(類型代碼 A00~A16,以及沒填類型的)。範圍定義在 `music_circle` 檢視。
+只顯示、掃描音樂類社團(類型代碼 A00~A16,以及沒填類型的),而且連結欄要有 YouTube 網址。
+範圍定義在 `music_circle` 檢視。首頁的 Popular Artist 與排序依 YouTube 訂閱數。
 
 ## 查證登錄影片日期
 
@@ -34,7 +35,7 @@ mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.verify=true --spring.main.
    來源:`https://assets.catalog.m3net.jp/{season}/public/circles.json`
 4. `mvn spring-boot:run "-Dspring-boot.run.arguments=--m3.import=true --spring.main.web-application-type=none"`
 
-重跑會整季覆蓋。資料庫只聽 `127.0.0.1:5442`。
+只匯入連結欄有 YouTube 網址的社團。重跑會整季覆蓋。資料庫只聽 `127.0.0.1:5442`。
 
 ## 新曲判定抽樣
 

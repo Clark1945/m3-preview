@@ -20,7 +20,7 @@ let failures = 0;     // 連續播不出來的次數
 // 可連播的影片:社團登錄的,或(沒登錄時)自動找到的
 const videos = c => c.youtube.length ? c.youtube : c.auto;
 
-const seasonLabel =s => s.slice(0, 4) + (s.endsWith('f') ? ' 秋' : ' 春');
+const seasonLabel = s => s.slice(0, 4) + (s.endsWith('f') ? ' 秋' : ' 春');
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -44,12 +44,54 @@ function matches(c, keyword) {
 function filtered(playableOnly = $('playableOnly').checked) {
   const keyword = $('search').value.trim().toLowerCase();
   const genre = $('genre').value;
-  return circles.filter(c =>
+  const result = circles.filter(c =>
     ($('showAdult').checked || !c.adult)
     && (!playableOnly || videos(c).length)
     && (!genre || c.genre === genre)
-    && (!$('noYoutube').checked || !c.links.some(link => link.platform === 'youtube'))
     && matches(c, keyword));
+  // 清單順序也是連播順序
+  return $('sort').value === 'subscribers' ? result.sort(bySubscribers) : result;
+}
+
+/** 訂閱數高到低;沒有資料的排最後。 */
+const bySubscribers = (a, b) => (b.subscribers ?? -1) - (a.subscribers ?? -1);
+
+const POPULAR_SIZE = 12;
+
+/** 本季訂閱數最高的社團。有可播影片的點了開始播,沒有的開 YouTube 頻道。 */
+function renderPopular() {
+  const ranked = circles.filter(c => !c.adult && c.subscribers != null).sort(bySubscribers);
+  $('popular').hidden = !ranked.length;
+  $('popularNote').textContent = `依 YouTube 訂閱數排序,${ranked.length} 個社團有資料`;
+  $('popularList').replaceChildren(...ranked.slice(0, POPULAR_SIZE).map(circle => {
+    const channel = circle.links.find(link => link.platform === 'youtube');
+    const content = [
+      videos(circle).length ? thumbnail(videos(circle)[0]) : el('span', { className: 'noart' }),
+      el('span', { className: 'who' },
+        el('span', { className: 'name', textContent: circle.name, lang: 'ja' }),
+        el('span', { className: 'count', textContent: `訂閱 ${circle.subscribers.toLocaleString()}` })),
+    ];
+    let item;
+    if (videos(circle).length) {
+      item = el('button', { title: `播放 ${circle.name}`, disabled: !playerReady, onclick: () => startQueue(circle) },
+        ...content);
+    } else {
+      item = el('a', { title: `開啟 ${circle.name} 的 YouTube`, target: '_blank', rel: 'noopener noreferrer' },
+        ...content);
+      if (channel) item.href = channel.url;
+    }
+    return el('li', {}, item);
+  }));
+}
+
+/** 完整排行:清單改成依訂閱數排序,並放寬「只看可連播」。 */
+function showFullRanking() {
+  $('sort').value = 'subscribers';
+  $('playableOnly').checked = false;
+  $('search').value = '';
+  $('genre').value = '';
+  render();
+  $('browse').scrollIntoView();
 }
 
 function render() {
@@ -59,56 +101,82 @@ function render() {
   const hidden = $('search').value.trim() ? filtered(false).length - shown.length : 0;
   $('status').textContent = `${seasonLabel(season.season)}:顯示 ${shown.length} / ${circles.length} 個社團`
     + (hidden ? `。另有 ${hidden} 個符合但沒有可連播影片,取消「只看可連播」可看到` : '')
+    + ($('sort').value === 'subscribers' ? '。依訂閱數高到低,沒有資料的排最後' : '')
     + (season.hasAdultFlag ? '' : '。本季來源資料沒有成人標記,無法過濾');
-  $('list').replaceChildren(...shown.map(row));
+  $('list').replaceChildren(...shown.map(card));
   $('playAll').disabled = !playerReady || !shown.some(c => videos(c).length);
   highlight();
 }
 
-function row(circle) {
-  const act = el('div', { className: 'act' });
-  if (videos(circle).length) {
-    act.append(el('button', {
-      textContent: '▶', title: '從這個社團開始連播', disabled: !playerReady,
+const thumbnail = videoId => el('img', {
+  src: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`, alt: '', loading: 'lazy',
+});
+
+function card(circle) {
+  const list = videos(circle);
+  let art;
+  if (list.length) {
+    art = el('button', {
+      className: 'art', title: `從 ${circle.name} 開始連播`, disabled: !playerReady,
       onclick: () => startQueue(circle),
-    }));
-  }
-  if (circle.soundcloud.length) {
-    act.append(el('button', { textContent: 'SC', title: '用 SoundCloud 播放', onclick: () => playSoundcloud(circle) }));
+    }, thumbnail(list[0]));
+    art.setAttribute('aria-label', art.title);
+  } else {
+    art = el('div', { className: 'art poster', textContent: circle.space });
+    art.style.setProperty('--hue', (circle.id * 47) % 360);
   }
 
   const links = el('div', { className: 'links' });
+  const external = (href, label) => links.append(
+    el('a', { href, textContent: label, target: '_blank', rel: 'noopener noreferrer' }));
   for (const link of circle.links) {
-    const label = link.platform === 'other' ? new URL(link.url, location.href).hostname : link.platform;
-    links.append(el('a', { href: link.url, textContent: label, target: '_blank', rel: 'noopener noreferrer' }));
+    external(link.url, link.platform === 'other' ? new URL(link.url, location.href).hostname : link.platform);
   }
-  for (const id of circle.offSeason) {
-    links.append(el('a', {
-      href: `https://youtu.be/${id}`, textContent: '目錄試聽(非本季)', target: '_blank', rel: 'noopener noreferrer',
-    }));
-  }
-  for (const id of circle.nicovideo) {
-    links.append(el('a', {
-      href: `https://www.nicovideo.jp/watch/${id}`, textContent: 'ニコニコ試聽', target: '_blank', rel: 'noopener noreferrer',
-    }));
-  }
+  for (const id of circle.offSeason) external(`https://youtu.be/${id}`, '目錄試聽(非本季)');
+  for (const id of circle.nicovideo) external(`https://www.nicovideo.jp/watch/${id}`, 'ニコニコ試聽');
 
   const meta = [circle.space, GENRES[circle.genre] || circle.genre,
-    videos(circle).length ? `${videos(circle).length} 支影片${circle.youtube.length ? '' : '(自動找到)'}` : '',
+    list.length ? `${list.length} 支影片${circle.youtube.length ? '' : '(自動找到)'}` : '',
     circle.unchecked ? '日期未查' : '',
-    circle.subscribers == null ? '' : `YouTube 訂閱 ${circle.subscribers.toLocaleString()}`,
+    circle.subscribers == null ? '' : `訂閱 ${circle.subscribers.toLocaleString()}`,
     circle.adult ? '成人向' : ''];
-  const li = el('li', {}, act, el('div', { className: 'info' },
-    el('div', { className: 'name', textContent: circle.name }),
-    el('div', { className: 'meta', textContent: meta.filter(Boolean).join(' · ') }),
-    links));
+  const li = el('li', { className: 'card' }, art,
+    el('div', { className: 'name', textContent: circle.name, lang: 'ja' }),
+    el('div', { className: 'meta' }, ...meta.filter(Boolean).map(text => el('span', { textContent: text }))),
+    links);
+  if (circle.soundcloud.length) {
+    li.append(el('button', { className: 'sc', textContent: '用 SoundCloud 播放', onclick: () => playSoundcloud(circle) }));
+  }
   li.dataset.id = circle.id;
   return li;
 }
 
+/** 首屏拼貼:從本季可播社團裡等距挑 20 個。 */
+function renderCollage() {
+  const playable = circles.filter(c => !c.adult && videos(c).length);
+  const step = Math.max(1, Math.floor(playable.length / 20));
+  const picks = playable.filter((_, i) => i % step === 0).slice(0, 20);
+  $('collage').replaceChildren(...picks.map((circle, i) => {
+    const tile = el('button', {
+      title: `播放 ${circle.name}`, disabled: !playerReady, onclick: () => startQueue(circle),
+    }, thumbnail(videos(circle)[0]));
+    tile.setAttribute('aria-label', tile.title);
+    tile.style.setProperty('--i', i);
+    return tile;
+  }));
+  const season = $('season').value;
+  $('heading').textContent = `M3 ${seasonLabel(season)}`;
+  $('summary').textContent = playable.length
+    ? `${playable.length} 個社團可以直接播放,共 ${circles.length} 個有 YouTube 的音樂社團`
+    : '這一季還沒有可播放的影片';
+}
+
 /** 佇列 = 目前篩選結果裡的所有 YouTube 影片;start 指定從哪個社團開始。 */
 function startQueue(start) {
-  queue = filtered().flatMap(circle => videos(circle).map(videoId => ({ circle, videoId })));
+  // 從首屏拼貼點的社團可能被目前的篩選排除,那就只套用「可連播」
+  let source = filtered();
+  if (start && !source.includes(start)) source = circles.filter(c => !c.adult && videos(c).length);
+  queue = source.flatMap(circle => videos(circle).map(videoId => ({ circle, videoId })));
   if ($('shuffle').checked) {
     for (let i = queue.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -128,11 +196,21 @@ function play(index) {
   const { circle, videoId } = queue[position];
   $('sc').removeAttribute('src');
   $('scBox').hidden = true;
+  $('playerBox').hidden = false;
+  $('dock').classList.add('open'); // 先讓播放器看得到,再開始播
   player.loadVideoById(videoId);
   $('now').textContent = `${position + 1} / ${queue.length}  ${circle.name}${circle.space ? `(${circle.space})` : ''}`
     + (circle.youtube.length ? '' : ' · 自動找到');
   $('prev').disabled = position === 0;
   $('next').disabled = position === queue.length - 1;
+  highlight();
+}
+
+function closePlayer() {
+  if (playerReady) player.stopVideo();
+  $('sc').removeAttribute('src');
+  $('dock').classList.remove('open');
+  position = -1;
   highlight();
 }
 
@@ -145,6 +223,12 @@ function highlight() {
 
 function playSoundcloud(circle) {
   if (playerReady) player.stopVideo();
+  $('playerBox').hidden = true;
+  $('dock').classList.add('open');
+  position = -1;
+  $('prev').disabled = $('next').disabled = true;
+  $('now').textContent = `${circle.name}(SoundCloud,不列入連播)`;
+  highlight();
   const track = encodeURIComponent(`https://api.soundcloud.com/tracks/${circle.soundcloud[0]}`);
   $('sc').src = `https://w.soundcloud.com/player/?url=${track}&auto_play=true`;
   $('scBox').hidden = false;
@@ -157,7 +241,11 @@ window.onYouTubeIframeAPIReady = () => {
     events: {
       onReady: () => {
         playerReady = true;
-        if (circles.length) render();
+        if (circles.length) {
+          renderCollage();
+          renderPopular();
+          render();
+        }
       },
       onStateChange: event => {
         if (event.data === YT.PlayerState.PLAYING) failures = 0;
@@ -187,29 +275,22 @@ async function loadSeason() {
   const selected = $('genre').value;
   $('genre').replaceChildren(new Option('全部類型', ''), ...codes.map(c => new Option(GENRES[c] || c, c)));
   $('genre').value = codes.includes(selected) ? selected : '';
+  renderCollage();
+  renderPopular();
   render();
 }
 
 const showError = error => { $('status').textContent = `讀取失敗:${error.message}`; };
 
 $('season').onchange = () => loadSeason().catch(showError);
-for (const id of ['search', 'genre', 'playableOnly', 'showAdult']) {
+$('fullRanking').onclick = showFullRanking;
+for (const id of ['search', 'genre', 'sort', 'playableOnly', 'showAdult']) {
   $(id).addEventListener('input', () => render());
 }
-// 沒有 YouTube 連結的社團幾乎都不能連播,勾選時一併取消「只看可連播」,否則清單近乎空白
-$('noYoutube').addEventListener('input', () => {
-  if ($('noYoutube').checked) $('playableOnly').checked = false;
-  render();
-});
-$('playableOnly').addEventListener('input', () => {
-  if ($('playableOnly').checked && $('noYoutube').checked) {
-    $('noYoutube').checked = false;
-    render();
-  }
-});
 $('playAll').onclick = () => startQueue();
 $('prev').onclick = () => play(position - 1);
 $('next').onclick = () => play(position + 1);
+$('close').onclick = closePlayer;
 
 (async () => {
   seasons = await getJson('api/seasons');

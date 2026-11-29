@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 把一季的 circles.json 匯入資料庫;重跑會整季覆蓋。圖片與簡介不匯入。 */
+/** 把一季的 circles.json 匯入資料庫;重跑會整季覆蓋。只收連結欄有 YouTube 網址的社團,圖片與簡介不匯入。 */
 @Service
 public class CircleImporter {
 
@@ -29,7 +29,12 @@ public class CircleImporter {
             throw new IllegalStateException(file + ": 找不到 items 陣列,不覆蓋既有資料");
         }
         jdbc.update("DELETE FROM circle WHERE season = ?", season);
+        int imported = 0;
         for (JsonNode c : items) {
+            if (!hasYoutubeLink(c.path("links"))) {
+                continue;
+            }
+            imported++;
             long id = c.required("id").asLong();
             String updated = text(c, "updatedAt");
             jdbc.update("""
@@ -41,7 +46,17 @@ public class CircleImporter {
             importLinks(season, id, c.path("links"));
             importEmbeds(season, id, c.path("embeds"));
         }
-        return items.size();
+        return imported;
+    }
+
+    static boolean hasYoutubeLink(JsonNode links) {
+        for (JsonNode link : links) {
+            String url = text(link, "url");
+            if (url != null && LinkClassifier.classify(url).platform().equals("youtube")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void importLinks(String season, long id, JsonNode links) {
