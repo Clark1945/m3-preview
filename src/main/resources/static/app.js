@@ -52,12 +52,61 @@ const linkLabel = link => link.platform === 'other'
   ? new URL(link.url, location.href).hostname.replace(/^www\./, '')
   : link.platform;
 
+// 比對網址是否相同:忽略協定、www、查詢字串、結尾斜線與大小寫
+const urlKey = url => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/[?#].*$/, '')
+  .replace(/\/+$/, '').toLowerCase();
+const uniqueLinks = links => [...new Map(links.map(link => [urlKey(link.url), link])).values()];
+
+/**
+ * 播放內容完全相同的社團只留一張卡(常見於共用成員頻道的合作社團、改名或異體寫法)。
+ * 其他社團名記在 aliases,搜尋也找得到。成人向與否不同的不合併。
+ */
+function mergeSameVideos(list) {
+  const groups = new Map();
+  for (const c of list) {
+    const key = videos(c).length ? `${c.adult} ${[...videos(c)].sort().join()}` : c;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+  return [...groups.values()].map(group => {
+    if (group.length === 1) return group[0];
+    // 有確認是本季影片的社團當代表,而不是只當「最新影片」的
+    const main = group.find(c => !onlyLatest(c)) ?? group[0];
+    const union = field => [...new Set(group.flatMap(c => c[field]))];
+    const counts = group.map(c => c.subscribers).filter(n => n != null);
+    return {
+      ...main,
+      aliases: [...new Set(group.filter(c => c !== main).map(c => c.name))].filter(name => name !== main.name),
+      links: uniqueLinks(group.flatMap(c => c.links)),
+      soundcloud: union('soundcloud'),
+      nicovideo: union('nicovideo'),
+      offSeason: union('offSeason').filter(id => !videos(main).includes(id)),
+      subscribers: counts.length ? Math.max(...counts) : null,
+    };
+  });
+}
+
+/** 同一張卡有兩個以上同類連結時,補上帳號名,看得出是不同帳號。 */
+function displayLabel(link, links) {
+  const label = linkLabel(link);
+  if (links.filter(other => linkLabel(other) === label).length < 2) return label;
+  const last = urlKey(link.url).split('/').slice(1).pop();
+  if (!last) return label;
+  const original = link.url.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+  try {
+    return `${label} ${decodeURIComponent(original)}`;
+  } catch {
+    return `${label} ${original}`;
+  }
+}
+
 /** 同名視為同一個社團。lists 依季度新到舊;名稱、連結、攤位以最新一季為主,影片合併。 */
 function mergeSeasons(lists) {
   const merged = new Map();
   for (const { season, circles: list } of lists) {
     for (const c of list) {
-      const key = c.name.normalize('NFKC').trim().toLowerCase();
+      // 空白與各種波浪號寫法不同的視為同名
+      const key = c.name.normalize('NFKC').replace(/[\s]/g, '').replace(/[〜～]/g, '~').toLowerCase();
       let m = merged.get(key);
       if (!m) {
         m = {
@@ -109,7 +158,8 @@ async function getJson(url) {
 function matches(c, keyword) {
   // 網址去掉協定與 www,免得「http」「www」之類的字比對到所有社團
   const urls = c.links.map(link => link.url.replace(/^https?:\/\/(www\.)?/i, ''));
-  return !keyword || [c.name, c.phonetic, c.space, ...urls].some(v => v && v.toLowerCase().includes(keyword));
+  return !keyword || [c.name, c.phonetic, c.space, ...(c.aliases ?? []), ...urls]
+    .some(v => v && v.toLowerCase().includes(keyword));
 }
 
 function filtered(playableOnly = $('playableOnly').checked) {
@@ -252,8 +302,9 @@ function card(circle) {
   const links = el('div', { className: 'links' });
   const external = (href, label) => links.append(
     el('a', { href, textContent: label, target: '_blank', rel: 'noopener noreferrer' }));
-  for (const link of circle.links) {
-    external(link.url, linkLabel(link));
+  const own = uniqueLinks(circle.links);
+  for (const link of own) {
+    external(link.url, displayLabel(link, own));
   }
   for (const id of circle.offSeason) external(`https://youtu.be/${id}`, t('offSeason'));
   for (const id of circle.nicovideo) external(`https://www.nicovideo.jp/watch/${id}`, t('nicovideo'));
@@ -270,6 +321,11 @@ function card(circle) {
     el('div', { className: 'name', textContent: circle.name, lang: 'ja' }),
     el('div', { className: 'meta' }, ...meta.filter(Boolean).map(text => el('span', { textContent: text }))),
     links);
+  if (circle.aliases?.length) {
+    links.before(el('div', { className: 'aliases', textContent: t('sameVideo', {
+      names: circle.aliases.join(t('listSeparator')),
+    }) }));
+  }
   if (circle.soundcloud.length) {
     li.append(el('button', { className: 'sc', textContent: t('soundcloudPlay'), onclick: () => playSoundcloud(circle) }));
   }
@@ -308,7 +364,15 @@ function startQueue(start) {
   // 從首屏拼貼點的社團可能被目前的篩選排除,那就只套用「可連播」
   let source = filtered();
   if (start && !source.includes(start)) source = circles.filter(c => !c.adult && videos(c).length);
-  queue = source.flatMap(circle => videos(circle).map(videoId => ({ circle, videoId })));
+  // 同一支影片整個佇列只播一次
+  const queued = new Map();
+  for (const circle of start ? [start, ...source] : source) {
+    for (const videoId of videos(circle)) {
+      if (!queued.has(videoId)) queued.set(videoId, { circle, videoId });
+    }
+  }
+  const order = new Map(source.map((circle, i) => [circle, i]));
+  queue = [...queued.values()].sort((a, b) => order.get(a.circle) - order.get(b.circle));
   if ($('shuffle').checked) {
     for (let i = queue.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -461,7 +525,7 @@ async function loadSeason() {
     ? mergeSeasons(await Promise.all(seasons.map(async s => ({ season: s.season, circles: await load(s.season) }))))
     : await load(season);
   if (season !== $('season').value) return;
-  circles = data;
+  circles = mergeSameVideos(data);
   page = 1;
   const catalogSeason = season === ALL ? seasons[0].season : season;
   $('catalog').href = `https://catalog.m3net.jp/${catalogSeason}/circles/`;

@@ -5,6 +5,8 @@ data/
 reports/
 # 靜態匯出含目錄與 YouTube 資料,不進版控
 dist/
+# wrangler 的快取含 Cloudflare 帳號資訊
+.wrangler/
 *.pdf
 .claude/settings.local.json
 .idea/
