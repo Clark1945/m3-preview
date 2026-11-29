@@ -16,6 +16,7 @@ mvn spring-boot:run
 
 只顯示、掃描音樂類社團(類型代碼 A00~A16,以及沒填類型的),而且連結欄要有 YouTube 網址。
 範圍定義在 `music_circle` 檢視。首頁的 Popular Artist 與排序依 YouTube 訂閱數。
+季度選 ALL 時,同名社團合併成一筆。
 
 ## 查證登錄影片日期
 
