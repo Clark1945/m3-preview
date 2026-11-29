@@ -3,10 +3,13 @@
 // 開場動畫:粒子穿過隧道、聚成標題,然後淡出露出網頁。點一下或按 Esc 可跳過。
 // 淡出由 app.css 的 intro-out 控制,即使這裡出錯,遮罩也會自己消失。
 (() => {
-  const TITLE = 'M3 Preview';
+  const TITLE = 'M3-同人音楽コレクションプレビュー';
+  const NARROW_LINES = ['M3-同人音楽', 'コレクションプレビュー']; // 窄螢幕排成兩行才看得清楚
+  const MIN_ONE_LINE_SIZE = 28;
   const FONT_WEIGHT = 500;
-  const FONT_FAMILY = 'Jost, "Segoe UI", sans-serif';
-  const PARTICLES = 1450;
+  // 日文字型排在前面,漢字用日文字形
+  const FONT_FAMILY = 'Jost, "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif';
+  const PARTICLES = 2000;
   const TUNNEL_STARTS = 350;
   const GATHER_STARTS = 1000;
   const GATHER_DURATION = 1533;
@@ -30,20 +33,35 @@
   let startTime = 0;
   let done = false;
 
-  /** 字級跟著視窗,太寬就縮到畫面的 88%。 */
+  /** 字級跟著視窗,太寬就縮到畫面的 88%;回傳要畫的各行文字。 */
   function applyFont(target) {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    fontSize = Math.min(5 * rem, Math.max(2 * rem, width * 0.07));
-    const set = () => {
-      target.font = `${FONT_WEIGHT} ${fontSize}px ${FONT_FAMILY}`;
-      if ('letterSpacing' in target) target.letterSpacing = `${fontSize * 0.08}px`;
-    };
-    set();
-    const measured = target.measureText(TITLE).width;
-    if (measured > width * 0.88) {
-      fontSize *= width * 0.88 / measured;
+    const fit = lines => {
+      fontSize = Math.min(5 * rem, Math.max(2 * rem, width * 0.07));
+      const set = () => {
+        target.font = `${FONT_WEIGHT} ${fontSize}px ${FONT_FAMILY}`;
+        if ('letterSpacing' in target) target.letterSpacing = `${fontSize * 0.08}px`;
+      };
       set();
-    }
+      const measured = Math.max(...lines.map(line => target.measureText(line).width));
+      if (measured > width * 0.88) {
+        fontSize *= width * 0.88 / measured;
+        set();
+      }
+      return lines;
+    };
+    const oneLine = fit([TITLE]);
+    return fontSize >= MIN_ONE_LINE_SIZE ? oneLine : fit(NARROW_LINES);
+  }
+
+  /** 以畫面中央為準,逐行畫標題。 */
+  function drawTitle(target) {
+    const lines = applyFont(target);
+    target.textAlign = 'center';
+    target.textBaseline = 'middle';
+    lines.forEach((line, i) => {
+      target.fillText(line, width / 2, height / 2 + (i - (lines.length - 1) / 2) * fontSize * 1.5, width * 0.88);
+    });
   }
 
   function textTargets() {
@@ -51,11 +69,8 @@
     mask.width = width;
     mask.height = height;
     const maskContext = mask.getContext('2d', { willReadFrequently: true });
-    applyFont(maskContext);
-    maskContext.textAlign = 'center';
-    maskContext.textBaseline = 'middle';
     maskContext.fillStyle = '#fff';
-    maskContext.fillText(TITLE, width / 2, height / 2, width * 0.88);
+    drawTitle(maskContext);
 
     const pixels = maskContext.getImageData(0, 0, width, height).data;
     const step = Math.max(2, Math.round(fontSize / 34));
@@ -143,13 +158,10 @@
     context.shadowBlur = 0;
 
     if (solid > 0) {
-      applyFont(context);
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
       context.fillStyle = `rgba(238, 247, 248, ${solid})`;
       context.shadowColor = `rgba(155, 237, 244, ${solid * 0.18})`;
       context.shadowBlur = 10 * solid;
-      context.fillText(TITLE, width / 2, height / 2, width * 0.88);
+      drawTitle(context);
       context.shadowBlur = 0;
     }
   }
