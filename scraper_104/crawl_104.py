@@ -14,7 +14,18 @@ from datetime import datetime
 import pandas as pd
 import requests
 
-API_URL = "https://www.104.com.tw/jobs/search/api/jobs"
+API_URLS = [
+    "https://www.104.com.tw/jobs/search/list",  # 搜尋頁實際使用的端點
+    "https://www.104.com.tw/jobs/search/api/jobs",  # 備用
+]
+SEARCH_PAGE = "https://www.104.com.tw/jobs/search/"
+
+# Windows 終端機常見的亂碼問題
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 HSINCHU_COUNTY = "6001006000"  # 104 地區代碼：新竹縣 (新竹市是 6001005000)
 DEFAULT_KEYWORDS = ["軟體工程師", "後端工程師"]
 
@@ -25,6 +36,11 @@ HEADERS = {
     ),
     "Referer": "https://www.104.com.tw/jobs/search/",
     "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
+    "X-Requested-With": "XMLHttpRequest",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-origin",
 }
 
 COLUMNS = [
@@ -41,25 +57,46 @@ COLUMNS = [
 ]
 
 
-def fetch_page(session, keyword, page, area=HSINCHU_COUNTY, retries=3):
+def make_session():
+    """先造訪搜尋頁取得 cookie，之後的 API 請求才像真正的瀏覽器。"""
+    session = requests.Session()
+    try:
+        session.get(
+            SEARCH_PAGE,
+            headers={**HEADERS, "Accept": "text/html,application/xhtml+xml"},
+            timeout=15,
+        )
+    except requests.RequestException as e:
+        print(f"[warn] 取得 cookie 失敗: {e}", file=sys.stderr)
+    return session
+
+
+def fetch_page(session, keyword, page, area=HSINCHU_COUNTY, retries=2):
     params = {
+        "ro": 0,
+        "kwop": 7,
         "keyword": keyword,
+        "expansionType": "area,spec,com,job,wf,wktm",
         "area": area,
-        "page": page,
-        "pagesize": 20,
-        "order": 15,  # 依日期排序
+        "order": 14,
         "asc": 0,
+        "page": page,
         "mode": "s",
         "jobsource": "index_s",
+        "langFlag": 0,
+        "langStatus": 0,
+        "recommendJob": 1,
+        "hotJob": 1,
     }
-    for attempt in range(1, retries + 1):
-        try:
-            r = session.get(API_URL, params=params, headers=HEADERS, timeout=15)
-            r.raise_for_status()
-            return r.json()
-        except (requests.RequestException, ValueError) as e:
-            print(f"  [warn] {keyword} p{page} 第{attempt}次失敗: {e}", file=sys.stderr)
-            time.sleep(2 * attempt)
+    for url in API_URLS:
+        for attempt in range(1, retries + 1):
+            try:
+                r = session.get(url, params=params, headers=HEADERS, timeout=15)
+                r.raise_for_status()
+                return r.json()
+            except (requests.RequestException, ValueError) as e:
+                print(f"  [warn] {url.rsplit('/', 1)[-1]} {keyword} p{page} 第{attempt}次失敗: {e}", file=sys.stderr)
+                time.sleep(2 * attempt)
     return None
 
 
@@ -104,7 +141,7 @@ def normalize(job, keyword):
 
 
 def crawl(keywords, max_pages=30, delay=1.0):
-    session = requests.Session()
+    session = make_session()
     seen, rows = set(), []
     for kw in keywords:
         print(f"== 搜尋: {kw}")
