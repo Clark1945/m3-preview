@@ -27,25 +27,10 @@ from crawl_104 import (
     save_excel,
 )
 
-# 在頁面內用 fetch 呼叫 API：自動帶上瀏覽器的 cookie / 指紋 / Referer
-FETCH_JS = """
-async (url) => {
-  const r = await fetch(url, {
-    headers: {"Accept": "application/json, text/plain, */*"},
-    credentials: "include",
-  });
-  if (!r.ok) return {__error: r.status};
-  return await r.json();
-}
-"""
-
-
-def api_url(keyword, page):
+def page_url(keyword, pg):
     return (
-        "https://www.104.com.tw/jobs/search/list?ro=0&kwop=7"
-        f"&keyword={quote(keyword)}&expansionType=area,spec,com,job,wf,wktm"
-        f"&area={HSINCHU_COUNTY}&order=14&asc=0&page={page}&mode=s"
-        "&jobsource=index_s&langFlag=0&langStatus=0&recommendJob=1&hotJob=1"
+        f"https://www.104.com.tw/jobs/search/?keyword={quote(keyword)}"
+        f"&area={HSINCHU_COUNTY}&order=15&asc=0&page={pg}&mode=s&jobsource=index_s"
     )
 
 
@@ -56,28 +41,93 @@ def launch(p, headless):
         return p.chromium.launch(headless=headless)
 
 
+# DOM 備援：若攔不到 API，就直接從頁面上的職缺卡片讀
+DOM_JS = """
+() => {
+  const out = [], seen = new Set();
+  document.querySelectorAll('a[href*="/job/"]').forEach(a => {
+    const href = a.href.split('?')[0];
+    if (seen.has(href) || !/\\/job\\/[0-9a-z]+$/i.test(href)) return;
+    const card = a.closest('article, [data-job-no], li, .vue-recycle-scroller__item-view') || a.parentElement;
+    const text = (a.innerText || '').trim();
+    if (!text) return;
+    seen.add(href);
+    out.push({
+      jobName: card?.dataset?.jobName || text,
+      custName: card?.dataset?.custName || '',
+      jobAddrNoDesc: '',
+      description: (card?.innerText || '').replace(/\\s+/g, ' ').slice(0, 200),
+      link: {job: href},
+    });
+  });
+  return out;
+}
+"""
+
+
+def looks_like_jobs(payload):
+    jobs, _ = extract_jobs(payload)
+    return bool(jobs) and isinstance(jobs[0], dict) and "jobName" in jobs[0]
+
+
+def dump_debug(page, tag):
+    try:
+        page.screenshot(path=f"debug_{tag}.png", full_page=True)
+        with open(f"debug_{tag}.html", "w", encoding="utf-8") as f:
+            f.write(page.content())
+        print(f"  [debug] 已存 debug_{tag}.png / debug_{tag}.html", file=sys.stderr)
+    except Exception as e:
+        print(f"  [debug] 存檔失敗: {e}", file=sys.stderr)
+
+
 def crawl(keywords, max_pages, delay, headless):
     seen, rows = set(), []
     with sync_playwright() as p:
         browser = launch(p, headless)
-        ctx = browser.new_context(locale="zh-TW", viewport={"width": 1366, "height": 800})
+        ctx = browser.new_context(locale="zh-TW", viewport={"width": 1366, "height": 900})
         page = ctx.new_page()
+
+        captured = []  # 頁面自己發出的職缺 API 回應
+        log = []
+
+        def on_response(resp):
+            try:
+                ct = resp.headers.get("content-type", "")
+                if "104.com.tw" in resp.url and "json" in ct:
+                    log.append(f"{resp.status} {resp.url[:140]}")
+                    if resp.status == 200:
+                        data = resp.json()
+                        if looks_like_jobs(data):
+                            captured.append(data)
+            except Exception:
+                pass
+
+        page.on("response", on_response)
+
         for kw in keywords:
             print(f"== 搜尋: {kw}")
-            page.goto(
-                f"https://www.104.com.tw/jobs/search/?keyword={quote(kw)}&area={HSINCHU_COUNTY}",
-                wait_until="domcontentloaded",
-            )
-            page.wait_for_timeout(2500)  # 讓頁面完成驗證 / 設定 cookie
             pg, last = 1, 1
             while pg <= min(last, max_pages):
-                payload = page.evaluate(FETCH_JS, api_url(kw, pg))
-                if isinstance(payload, dict) and "__error" in payload:
-                    print(f"  [warn] page {pg} HTTP {payload['__error']}", file=sys.stderr)
-                    break
-                jobs, last = extract_jobs(payload)
-                print(f"  page {pg}/{last}: {len(jobs)} 筆")
+                captured.clear()
+                log.clear()
+                page.goto(page_url(kw, pg), wait_until="domcontentloaded")
+                for _ in range(20):  # 最多等 10 秒讓 API 回應
+                    if captured:
+                        break
+                    page.wait_for_timeout(500)
+                if captured:
+                    jobs, last = extract_jobs(captured[-1])
+                    src = "API"
+                else:
+                    page.wait_for_timeout(1500)
+                    jobs, src = page.evaluate(DOM_JS), "DOM"
+                    last = 1  # DOM 備援無法得知總頁數
+                print(f"  page {pg}/{last}: {len(jobs)} 筆 ({src})")
                 if not jobs:
+                    print("  [warn] 沒抓到職缺。頁面收到的 JSON 請求：", file=sys.stderr)
+                    for l in log:
+                        print("    ", l, file=sys.stderr)
+                    dump_debug(page, "p1" if pg == 1 else f"p{pg}")
                     break
                 for j in jobs:
                     row = normalize(j, kw)
@@ -85,7 +135,7 @@ def crawl(keywords, max_pages, delay, headless):
                     if key in seen:
                         continue
                     seen.add(key)
-                    if row["address"] and not row["address"].startswith("新竹縣"):
+                    if src == "API" and row["address"] and not row["address"].startswith("新竹縣"):
                         continue
                     if row["link"].startswith("//"):
                         row["link"] = "https:" + row["link"]
@@ -107,7 +157,7 @@ def main():
 
     rows = crawl(args.keywords, args.max_pages, args.delay, args.headless)
     if not rows:
-        print("沒有抓到資料。請看瀏覽器視窗是否出現驗證畫面，或把訊息貼給我。", file=sys.stderr)
+        print("沒有抓到資料。請把上面的訊息，以及 debug_*.png 截圖貼給我。", file=sys.stderr)
         sys.exit(1)
     print(f"完成：{save_excel(rows, args.output)} 筆職缺 -> {args.output}")
 
